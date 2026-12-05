@@ -1,0 +1,4 @@
+twitchio==2.10.0
+aiohttp==3.13.3
+python-dotenv==1.2.1
+regex==2026.9.29

@@ -1,0 +1,19 @@
+/* A soft light follows the real pointer; it never handles clicks or replaces it. */
+#cursor-magic{position:fixed;left:0;top:0;width:260px;height:260px;pointer-events:none;z-index:100;opacity:0;background:radial-gradient(circle,#cf9cff14 0,#b77de90b 25%,#9e69df05 45%,transparent 69%);border-radius:50%;transition:opacity .18s;contain:strict}
+#cursor-magic.visible{opacity:1;will-change:transform}
+.cursor-relative{position:relative}
+.cursor-surface-light{position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .2s;background:radial-gradient(150px circle at var(--cursor-x,50%) var(--cursor-y,50%),#ddacff24,transparent 72%);box-shadow:inset 0 0 0 1px #d4a4ef0b;z-index:2}
+[data-cursor-lit]>.cursor-surface-light{opacity:1}
+@media(prefers-reduced-motion:reduce),(hover:none),(pointer:coarse){#cursor-magic,.cursor-surface-light{display:none}}
+/* Original portrait is never redrawn; hooves are a separate foreground layer. */
+.twilight-peeker{width:184px;height:206px;right:9%;bottom:100%;filter:none;overflow:visible}
+.twilight-portrait-window{width:100%;height:100%;overflow:hidden}
+.twilight-original{display:block;width:100%;height:auto;image-rendering:auto}
+.twilight-hooves{position:absolute;left:-2%;bottom:-20px;width:114%;aspect-ratio:512/161;z-index:2;pointer-events:none}
+/* Position each half independently so neither hoof hides a cheek outline. */
+.twilight-hoof{position:absolute;inset:0;width:100%;height:100%;display:block}
+.twilight-hoof-left{clip-path:inset(0 50% 0 0);transform:translateX(-3%)}
+.twilight-hoof-right{clip-path:inset(0 0 0 50%);transform:translateX(-1.5%)}
+@media(max-width:720px){.twilight-peeker{width:136px;height:152px;right:14px;bottom:100%}.twilight-hooves{bottom:-15px}}
+@media(min-width:721px) and (max-width:1100px){.dashboard-hero-shell{margin-top:210px}}
+@media(max-width:720px){.dashboard-hero-shell{margin-top:175px}}
