@@ -54,3 +54,24 @@ async def test_category_error_preserves_template_and_no_false_success(tmp_path):
         with pytest.raises(UserError,match='Категория не изменена'):
             await CommandService(store=store,events=api).execute('!x',actor_id='42',can_manage=True)
         assert store.get_category('x')=='Unknown game'
+
+
+async def test_gamen_delete_only_removes_saved_category_for_moderator(tmp_path):
+    path = tmp_path / 'categories.sqlite3'
+    with CommandStore(path) as store:
+        service = CommandService(store=store)
+        store.add_category('gta6', 'Grand Theft Auto VI', '42')
+        store.add('hello', 'Hello', '42')
+        store.set_command_enabled('gta6', False)
+        assert await service.execute('!gamen удалить !gta6', actor_id='viewer') == []
+        assert store.get_category('gta6') == 'Grand Theft Auto VI'
+        with pytest.raises(UserError):
+            await service.execute('!gamen удалить !hello', actor_id='42', can_manage=True)
+        assert await service.execute('!gamen удалить !GTA6', actor_id='42', can_manage=True) == [
+            'Команда смены категории !gta6 удалена'
+        ]
+    with CommandStore(path) as store:
+        assert store.get('hello') == 'Hello'
+        assert store.get_category('gta6') is None
+        store.add_category('gta6', 'Grand Theft Auto VI', '42')
+        assert store.command_enabled('gta6')

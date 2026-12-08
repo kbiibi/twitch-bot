@@ -18,7 +18,7 @@ const descriptions = {
   "эндпред":"Отменить прогноз и вернуть баллы", "предадд":"Создать шаблон прогноза",
   "преддел":"Удалить шаблон прогноза", "t":"Изменить название стрима",
   "g":"Изменить категорию", "mc":"Категория Minecraft", "rb":"Категория ROBLOX",
-  "cs":"Категория Counter-Strike", "j":"Категория Just Chatting", "gamen":"Создать команду категории"
+  "cs":"Категория Counter-Strike", "j":"Категория Just Chatting", "gamen":"Создать команду категории или удалить её через !gamen удалить !имя"
 };
 const kinds = {builtin:"Встроенная", text:"Сообщение", prediction:"Прогноз", poll:"Опрос", category:"Категория"};
 function toast(message) { $("#toast").textContent=message; $("#toast").hidden=false; clearTimeout(toast.timer); toast.timer=setTimeout(()=>$("#toast").hidden=true,4500); }

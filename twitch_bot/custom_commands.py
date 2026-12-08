@@ -222,6 +222,13 @@ class CommandStore:
         except sqlite3.IntegrityError:
             raise InputError("Такая команда уже существует. Выберите другое имя.") from None
 
+    def delete_category(self, name):
+        with self.connection:
+            deleted = self.connection.execute("DELETE FROM category_commands WHERE name=?", (name,)).rowcount
+            if deleted:
+                self.clear_command_settings(name)
+            return bool(deleted)
+
     def get_category(self, name):
         row = self.connection.execute("SELECT category FROM category_commands WHERE name=?",(name,)).fetchone()
         return row[0] if row else None

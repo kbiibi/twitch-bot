@@ -232,6 +232,8 @@ class CommandService:
         parts = clean.split(maxsplit=1)
         name = parts[0][1:].casefold() if parts and clean.startswith("!") else ""
         action = None if name == "t" and len(parts) == 1 else ACTIONS.get(name)
+        if name == "gamen" and len(parts) == 2 and parts[1].split()[0].casefold() == "удалить":
+            action = "Удаление команды категории"
         if self.store and not action:
             if self.store.get_prediction(name):
                 action = "Создание прогноза по шаблону"
@@ -345,6 +347,13 @@ class CommandService:
             definition = arguments.split(maxsplit=1)
             if len(definition) != 2:
                 raise InputError("Формат: !gamen !имя Игра. Например: !gamen !val VALORANT")
+            if definition[0].casefold() == "удалить":
+                template = command_name(definition[1])
+                if self.store is None:
+                    raise UserError("Хранилище команд не подключено.")
+                if not self.store.delete_category(template):
+                    raise InputError(f"Команда смены категории !{template} не найдена")
+                return [f"Команда смены категории !{template} удалена"]
             template = command_name(definition[0])
             category = definition[1].strip()
             if not 1 <= len(category) <= 100 or any(char in category for char in "\r\n\x00"):
