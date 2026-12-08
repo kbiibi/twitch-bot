@@ -156,12 +156,6 @@ class CommandStore:
         row = self.connection.execute("SELECT text FROM custom_commands WHERE name=?", (name,)).fetchone()
         return row[0] if row else None
 
-    def delete_text(self, name):
-        with self.connection:
-            found = self.connection.execute("DELETE FROM custom_commands WHERE name=?", (name,)).rowcount == 1
-            if found:self.clear_command_settings(name)
-            return found
-
     def add_prediction(self, name, title, outcomes, actor, *, duration=120):
         self.ensure_name_free(name)
         from .events import duration_seconds

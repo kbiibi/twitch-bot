@@ -461,8 +461,8 @@ class CommandService:
                 if not self.store.delete_poll(template):
                     raise InputError(f"Шаблон опроса !{template} не найден")
                 return [f"Шаблон опроса !{template} удалён"]
-            if not self.store.delete_text(template):
-                raise InputError(f"Текстовая команда !{template} не найдена")
+            if not self.store.delete_command(template):
+                raise InputError(f"Команда !{template} не найдена")
             return [f"Команда !{template} удалена"]
         if name in {"командадд","командаизм","команданастр"}:
             if not can_manage:return []

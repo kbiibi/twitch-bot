@@ -106,7 +106,7 @@ async def test_chat_delete_permissions(tmp_path,role):
             channel.send.assert_awaited_once_with('Команда !test удалена')
 
 
-@pytest.mark.parametrize('arguments',['','test','!test extra','!помощь','!missing','!prediction','!category'])
+@pytest.mark.parametrize('arguments',['','test','!test extra','!помощь','!missing'])
 async def test_bad_delete_does_not_remove_other_commands(tmp_path,arguments):
     with CommandStore(tmp_path/'commands.sqlite3') as store:
         store.add('test','text','1')
@@ -165,3 +165,17 @@ async def test_bad_prediction_delete_preserves_other_templates(tmp_path,argument
         assert store.get('text')=='Text'
         assert store.get_prediction('final') is not None
         assert store.get_category('category')=='Minecraft'
+
+
+@pytest.mark.parametrize('name', ['category', 'poll', 'prediction'])
+async def test_common_delete_removes_selected_saved_command(tmp_path, name):
+    with CommandStore(tmp_path / 'commands.sqlite3') as store:
+        store.add_category('category', 'Minecraft', '1')
+        store.add_poll('poll', 'Question', ['Yes', 'No'], '1')
+        store.add_prediction('prediction', 'Question', ['Yes', 'No'], '1')
+        service = CommandService(store=store)
+        assert await service.execute(f'!командел !{name}', actor_id='1', can_manage=True) == [
+            f'Команда !{name} удалена'
+        ]
+        remaining = {row['name'] for row in store.list_commands() if row['kind'] != 'builtin'}
+        assert remaining == {'category', 'poll', 'prediction'} - {name}
