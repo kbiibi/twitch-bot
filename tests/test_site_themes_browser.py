@@ -133,7 +133,7 @@ async def test_theme_cutouts_have_transparency_and_twilight_stamp_retains_its_fr
     import struct
     page=extras_page
     for name in ('twilight-login-cutout.png','twilight-rest-cutout.png',
-                 'starlight-login-cutout.png','starlight-rest-cutout.png'):
+                 'starlight-login-clean.png','starlight-rest-cutout.png'):
         alpha=await page.evaluate('''async name=>{
             const image=new Image();image.src='/assets/'+name;await image.decode();
             const canvas=document.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
@@ -213,7 +213,7 @@ async def test_starlight_login_art_transition_and_dashboard(extras_page):
     login = page.locator('.login-companions')
     await login.wait_for(state='visible')
     await login.evaluate('im => im.decode()')
-    assert await login.get_attribute('src') == '/assets/starlight-login-cutout.png'
+    assert await login.get_attribute('src') == '/assets/starlight-login-clean.png'
     await page.emulate_media(reduced_motion='no-preference')
     await page.locator('#password').fill('preview-password')
     await page.locator('#login-form button').click()
