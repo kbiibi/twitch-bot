@@ -9,7 +9,7 @@
       hero:'/assets/fluttershy-sleeping-cutout.png',heroAlt:'Спящая Флаттершай',heroWidth:330,heroHeight:110,stamp:'/assets/fluttershy-stamp.gif'},
     starlight:{name:'Старлайт Глиммер',edition:'Starlight Glimmer',eyebrow:'STARLIGHT GLIMMER',footer:'С дружбой от Старлайт.',
       title:'Старлайт Глиммер заботится о чатике.',rest:'Старлайт Глиммер отдыхает',description:'Команды, заметки и немного магии для твоего стрима.',
-      login:'/assets/starlight-login-clean.png',loginAlt:'Старлайт закрыла лицо копытом',loginWidth:693,loginHeight:442,
+      login:'/assets/starlight-login-cutout.png',loginAlt:'Старлайт закрыла лицо копытом',loginWidth:693,loginHeight:442,
       hero:'/assets/starlight-rest-cutout.png',heroAlt:'Старлайт Глиммер лежит боком',heroWidth:640,heroHeight:387,
       stamp:'/assets/starlight-login-transition.gif',stampWidth:576,stampHeight:325},
     twilight:{name:'Твайлайт',edition:'Twilight Sparkle',eyebrow:'A LITTLE MAGIC',footer:'Немного магии в каждом сообщении.',
