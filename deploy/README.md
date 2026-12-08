@@ -37,7 +37,7 @@ Docker: используйте [официальную инструкцию](htt
 
 На VPS:
 
-    git clone --branch feat/twitch-bot https://github.com/kbiibiiisi/twitch-bot.git
+    git clone --branch main https://github.com/kbiibi/twitch-bot.git
     cd twitch-bot
     test -f .env || cp .env.example .env
     chmod 600 .env
@@ -113,7 +113,7 @@ Caddy автоматически получает и продлевает сер
 
 ## 5. Обновление и резервные копии
 
-    git pull --ff-only origin feat/twitch-bot
+    git pull --ff-only origin main
     docker compose up -d --build
 
 Перед обновлением сохраните резервную копию. Например, без остановки:
