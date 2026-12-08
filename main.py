@@ -3,7 +3,6 @@ import argparse
 import asyncio
 from contextlib import suppress
 import logging
-from pathlib import Path
 import signal
 import sys
 
@@ -17,7 +16,7 @@ from twitch_bot.instance import InstanceLock
 from twitch_bot.custom_commands import CommandStore
 from twitch_bot.moderation import TwitchModeration
 from twitch_bot.helix import Helix
-from twitch_bot.web import STATIC, start_panel
+from twitch_bot.web import start_panel
 from twitch_bot.chat_console import ChatConsole
 from twitch_bot.chat_pin import ChatPin
 from twitch_bot.unban_events import UnbanEvents
@@ -93,8 +92,6 @@ def main():
         if args.check:
             print("Конфигурация исправна. Токен и чат в этом режиме не проверяются.")
         else:
-            log.info("Копия бота: %s", Path(__file__).resolve())
-            log.info("Файлы панели: %s", STATIC.resolve())
             asyncio.run(run(config))
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
