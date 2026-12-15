@@ -76,11 +76,13 @@ class Helix:
         from .slash_commands import execute
         return await execute(self, text, sender)
 
-    async def send_bot_message(self, text):
+    async def send_bot_message(self, text, *, pin=False):
         if "user:write:chat" not in self.bot_scopes:
             raise UserError("Токену бота нужен scope user:write:chat")
-        result = await self.request("POST", "/chat/messages", body={
-            "broadcaster_id": await self.channel(), "sender_id": self.bot_id, "message": text})
+        body = {"broadcaster_id": await self.channel(), "sender_id": self.bot_id, "message": text}
+        if pin:
+            body["pin"] = True
+        result = await self.request("POST", "/chat/messages", body=body)
         rows = result.get("data", [])
         if not rows or rows[0].get("is_sent") is not True or not isinstance(rows[0].get("message_id"), str) or not rows[0]["message_id"]:
             raise UserError("Twitch не подтвердил отправку сообщения бота")

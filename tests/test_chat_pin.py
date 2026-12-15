@@ -50,21 +50,6 @@ async def test_unconfirmed_messages_are_not_pin_targets(data):
     with pytest.raises(UserError):await api.send_bot_message('Text')
 
 
-async def test_missing_scope_does_not_open_browser_or_send():
-    api=SimpleNamespace(bot_scopes=set(),send_bot_message=AsyncMock())
-    pin=ChatPin(Config('client','token','streamer'),api);pin.start=AsyncMock()
-    with pytest.raises(UserError,match='user:write:chat'):await pin.send_and_pin('Text')
-    pin.start.assert_not_awaited();api.send_bot_message.assert_not_awaited()
-
-
-async def test_failed_pin_never_reposts_or_claims_success():
-    api=SimpleNamespace(bot_scopes={'user:write:chat'},send_bot_message=AsyncMock(return_value='msg-1'))
-    pin=ChatPin(Config('client','token','streamer'),api);pin.start=AsyncMock();pin.open_chat=AsyncMock();pin.pin_id=AsyncMock(side_effect=RuntimeError('SECRET'))
-    with pytest.raises(UserError,match='Сообщение отправлено') as error:await pin.send_and_pin('Text')
-    assert 'SECRET' not in str(error.value)
-    api.send_bot_message.assert_awaited_once_with('Text');pin.pin_id.assert_awaited_once_with('msg-1')
-
-
 @pytest.mark.parametrize('text',['','x'*451,'/ban viewer','.ban viewer','one\ntwo','a\x00b','!выкл'])
 def test_invalid_stored_text(text):
     with pytest.raises(InputError):validate_text(text)
@@ -98,60 +83,60 @@ async def test_reconnection_does_not_send_pin_message():
     pinner.send_and_pin.assert_not_awaited()
 
 
-@pytest.mark.parametrize('configured,scopes',[(False,{'user:write:chat'}),(True,set())])
-async def test_warmup_skips_unconfigured_profile_or_missing_scope(tmp_path,monkeypatch,configured,scopes):
-    profile=tmp_path/'profile'
-    if configured:profile.mkdir()
-    monkeypatch.setenv('PIN_BROWSER_PROFILE',str(profile))
-    api=SimpleNamespace(bot_scopes=scopes,send_bot_message=AsyncMock())
-    pin=ChatPin(Config('client','token','streamer'),api)
-    pin.start=AsyncMock();pin.open_chat=AsyncMock()
-    await pin.warmup()
-    pin.start.assert_not_awaited();pin.open_chat.assert_not_awaited();api.send_bot_message.assert_not_awaited()
+@pytest.fixture
+def api():
+    client = Helix(Config('client','token','streamer'), None,
+                   {'user_id':'9','scopes':['user:write:chat']})
+    client.channel_id = '42'
+    client.request = AsyncMock()
+    return client
 
 
-async def test_warmup_prepares_without_posting_and_pin_uses_exact_sent_id(tmp_path,monkeypatch):
-    profile=tmp_path/'profile';profile.mkdir()
-    monkeypatch.setenv('PIN_BROWSER_PROFILE',str(profile))
-    api=SimpleNamespace(bot_scopes={'user:write:chat'},send_bot_message=AsyncMock(return_value='new-id'))
-    pin=ChatPin(Config('client','token','streamer'),api)
-    pin.start=AsyncMock();pin.open_chat=AsyncMock();pin.pin_id=AsyncMock()
-    await pin.warmup()
-    pin.start.assert_awaited_once();pin.open_chat.assert_awaited_once();api.send_bot_message.assert_not_awaited()
-    assert await pin.send_and_pin('Text')=='new-id'
-    api.send_bot_message.assert_awaited_once_with('Text');pin.pin_id.assert_awaited_once_with('new-id')
+async def test_send_pin_verifies_without_reposting(api):
+    api.request.side_effect = [
+        {'data':[{'is_sent':True,'message_id':'new'}]},
+        {'data':[{'message_id':'old'}]},
+    ]
+    with pytest.raises(UserError, match='Сообщение отправлено'):
+        await ChatPin(api).send_and_pin('Text')
+    assert api.request.await_count == 2
+    assert api.request.await_args_list[0].kwargs['body'] == {
+        'broadcaster_id':'42','sender_id':'9','message':'Text','pin':True}
+    assert api.request.await_args.args == ('GET','/chat/pins')
 
 
-async def test_failed_warmup_does_not_disable_explicit_pin(tmp_path,monkeypatch):
-    profile=tmp_path/'profile';profile.mkdir()
-    monkeypatch.setenv('PIN_BROWSER_PROFILE',str(profile))
-    api=SimpleNamespace(bot_scopes={'user:write:chat'},send_bot_message=AsyncMock(return_value='new-id'))
-    pin=ChatPin(Config('client','token','streamer'),api)
-    pin.start=AsyncMock();pin.open_chat=AsyncMock(side_effect=[UserError('Not ready'),None]);pin.pin_id=AsyncMock()
-    await pin.warmup()
-    api.send_bot_message.assert_not_awaited()
-    assert await pin.send_and_pin('Text')=='new-id'
-    api.send_bot_message.assert_awaited_once_with('Text')
+async def test_manage_pin(api):
+    from unittest.mock import call
+    service = CommandService(pinner=ChatPin(api))
+    api.request.side_effect = [{}, {'data':[{'message_id':'abc'}]}, {},
+                               {'data':[{'message_id':'abc'}]}, {}, {'data':[]}]
+
+    async def run(args):
+        return await service.execute('!закреп '+args, actor_id='9', can_manage=True)
+
+    await run('id abc')
+    await run('время 60')
+    assert await run('статус') == ['Закреплено сообщение (ID abc)']
+    await run('снять')
+    assert await run('статус') == ['Нет закреплённого сообщения']
+    params = {'broadcaster_id':'42','moderator_id':'9'}
+    assert api.request.await_args_list == [
+        call(method, '/chat/pins', params=params, body=body)
+        for method, body in [('PUT', {'message_id':'abc'}), ('GET', None),
+                             ('PATCH', {'duration':60}), ('GET', None),
+                             ('DELETE', None), ('GET', None)]
+    ]
 
 
-async def test_pin_waits_for_warmup_without_racing_the_browser(tmp_path,monkeypatch):
-    import asyncio
-    profile=tmp_path/'profile';profile.mkdir()
-    monkeypatch.setenv('PIN_BROWSER_PROFILE',str(profile))
-    api=SimpleNamespace(bot_scopes={'user:write:chat'},send_bot_message=AsyncMock(return_value='new-id'))
-    pin=ChatPin(Config('client','token','streamer'),api)
-    started=asyncio.Event();release=asyncio.Event()
-    async def start():
-        started.set()
-        await release.wait()
-    pin.start=AsyncMock(side_effect=start);pin.open_chat=AsyncMock();pin.pin_id=AsyncMock()
-    warming=asyncio.create_task(pin.warmup())
-    await started.wait()
-    sending=asyncio.create_task(pin.send_and_pin('Text'))
-    await asyncio.sleep(0)
-    assert pin.start.await_count==1
-    api.send_bot_message.assert_not_awaited()
-    release.set()
-    await warming
-    assert await sending=='new-id'
-    api.send_bot_message.assert_awaited_once_with('Text')
+async def test_confirmed_pin_and_missing_scope(api):
+    pin = ChatPin(api)
+    api.bot_scopes.clear()
+    with pytest.raises(UserError, match='user:write:chat'):
+        await pin.send_and_pin('Text')
+    api.request.assert_not_awaited()
+    api.bot_scopes.add('user:write:chat')
+    api.request.side_effect = [
+        {'data':[{'is_sent':True,'message_id':'new'}]},
+        {'data':[{'message_id':'new'}]},
+    ]
+    assert await pin.send_and_pin('Text') == 'new'

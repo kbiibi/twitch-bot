@@ -268,6 +268,8 @@ class CommandService:
         if name == "t" and len(parts) == 1:
             return replies  # A title query must not use the title-change response template.
         if name == "закреп":
+            if len(parts) == 2 and parts[1].casefold() == "статус":
+                return replies
             from .command_templates import CommandResult
             return CommandResult() if replies else []  # Already sent through Helix.
         # Replace successful replies only, after role checks and Twitch API confirmation.
@@ -302,13 +304,31 @@ class CommandService:
         if name == "закреп":
             if not can_manage:
                 return []
-            from .chat_pin import validate_text
-            if arguments:
-                raise InputError("!закреп вызывается без аргументов")
-            text = self.store.response(name) if self.store else DEFAULT_PIN_TEXT
-            validate_text(text)
+            parts = arguments.split()
+            action = parts[0].casefold() if parts else ""
+            valid = (
+                not parts
+                or (len(parts) == 1 and action in {"снять", "статус"})
+                or (len(parts) == 2 and action == "id" and re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", parts[1]))
+                or (len(parts) == 2 and action == "время" and re.fullmatch(r"[1-9][0-9]{0,8}", parts[1]))
+            )
+            if not valid:
+                raise InputError("Неверные параметры закрепления")
             if self.pinner is None:
-                raise UserError("Закрепление не подключено. Запустите бота через main.py и настройте профиль по README.")
+                raise UserError("Закрепление через Helix не подключено")
+            if action == "id":
+                await self.pinner.pin_existing(parts[1])
+                return [f"Сообщение закреплено (ID {parts[1]})"]
+            if action == "время":
+                await self.pinner.change_duration(int(parts[1]))
+                return ["Длительность закрепления изменена"]
+            if action == "снять":
+                await self.pinner.unpin()
+                return ["Сообщение откреплено"]
+            if action == "статус":
+                current = await self.pinner.current()
+                return [f"Закреплено сообщение (ID {current})" if current else "Нет закреплённого сообщения"]
+            text = self.store.response(name) if self.store else DEFAULT_PIN_TEXT
             message_id = await self.pinner.send_and_pin(text)
             return [f"Сообщение закреплено (ID {message_id})"]
         if name == "ам":

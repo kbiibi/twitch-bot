@@ -42,7 +42,7 @@ async def run_chat(config, store):
         events = Helix(config, session, identity)
         unban_events = UnbanEvents(events,store)
         console = ChatConsole(config, events, identity, store=store, unban_events=unban_events)
-        pinner = ChatPin(config, events)
+        pinner = ChatPin(events)
         bot = StreamBot(config, CommandService(store=store, moderator=moderator, events=events, pinner=pinner), chat_console=console)
         console.attach(bot)
         stopped = asyncio.Event()
@@ -67,7 +67,6 @@ async def run_chat(config, store):
         connection = asyncio.create_task(bot.start())
         validation = asyncio.create_task(validate_hourly())
         unbans = asyncio.create_task(unban_events.run())
-        pin_warmup = asyncio.create_task(pinner.warmup())
         stopping = asyncio.create_task(stopped.wait())
         try:
             done, _ = await asyncio.wait({connection, stopping}, return_when=asyncio.FIRST_COMPLETED)
@@ -75,10 +74,9 @@ async def run_chat(config, store):
                 await connection
         finally:
             await panel.cleanup()
-            for task in (connection, validation, stopping, unbans, pin_warmup):
+            for task in (connection, validation, stopping, unbans):
                 task.cancel()
-            await asyncio.gather(connection, validation, stopping, unbans, pin_warmup, return_exceptions=True)
-            await pinner.close()
+            await asyncio.gather(connection, validation, stopping, unbans, return_exceptions=True)
 
 
 def main():
