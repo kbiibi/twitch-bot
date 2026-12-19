@@ -17,6 +17,9 @@ class Config:
     database: Path = Path("data/bot.sqlite3")
     channel_token: str = field(default="", repr=False)
 
+    gql_client_id: str = ""
+    gql_token: str = field(default="", repr=False)
+
     @classmethod
     def load(cls):
         # Do not overwrite externally supplied bindings or log token values.
@@ -37,5 +40,9 @@ class Config:
         database = Path(os.getenv("DATABASE_PATH") or "data/bot.sqlite3").expanduser()
         if not database.is_absolute():
             database = ROOT / database
+        gql_token = os.getenv("TWITCH_GQL_TOKEN", "").strip()
+        if gql_token.lower().startswith(("oauth ", "oauth:")):
+            gql_token = gql_token[6:].strip()
         return cls(os.environ["TWITCH_CLIENT_ID"].strip(), token, channel, level, database,
-                   os.getenv("TWITCH_CHANNEL_TOKEN", "").strip().removeprefix("oauth:").strip())
+                   os.getenv("TWITCH_CHANNEL_TOKEN", "").strip().removeprefix("oauth:").strip(),
+                   gql_client_id=os.getenv("TWITCH_GQL_CLIENT_ID", "").strip(), gql_token=gql_token)

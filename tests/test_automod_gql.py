@@ -188,3 +188,34 @@ async def test_gql_error_logged_to_console_only(gql, command, caplog):
     assert f"!{command}" in caplog.text and "HTTP 403" in caplog.text
     assert "private" not in caplog.text and "bot-token" not in caplog.text
     assert gql.service.store.audit_entries()["entries"][0]["status"] == "failed"
+
+
+async def test_separate_credentials(gql, monkeypatch):
+    api = gql.service.events
+    for key, value in {"TWITCH_CLIENT_ID": "client", "TWITCH_BOT_TOKEN": "bot-token",
+                       "TWITCH_CHANNEL": "streamer", "TWITCH_GQL_CLIENT_ID": "other",
+                       "TWITCH_GQL_TOKEN": "OAuth separate-token"}.items():
+        monkeypatch.setenv(key, value)
+    api.config = Config.load()
+    assert "separate-token" not in repr(api.config)
+    api.bot_scopes.clear()
+    gql.responses.extend([read(LEVELS), updated({**LEVELS, "smartDetectionLevel": 2}), 401])
+    await api.set_automod_filter("smartDetectionLevel", 2)
+    with pytest.raises(UserError, match="401"):
+        await api.set_automod_filter("sexualHarassmentLevel", 1)
+    assert len(gql.requests) == 3
+    for headers, _ in gql.requests:
+        assert headers["Authorization"] == "OAuth separate-token"
+        assert headers["Client-Id"] == "other"
+    api.request.assert_not_awaited()
+    api.bot_scopes.add(AUTOMOD_SCOPE)
+    assert await api.moderator_access(AUTOMOD_SCOPE) == ("42", "bot-token", "7")
+
+
+@pytest.mark.parametrize("options", [{"gql_client_id": "other"}, {"gql_token": "secret"}])
+async def test_incomplete_gql_pair_rejected_locally(gql, options):
+    api = gql.service.events
+    api.config = Config("client", "bot-token", "streamer", **options)
+    with pytest.raises(UserError, match="TWITCH_GQL_TOKEN"):
+        await api.set_automod_filter("smartDetectionLevel", 1)
+    assert not gql.requests

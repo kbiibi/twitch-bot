@@ -158,6 +158,14 @@ class Helix:
     async def set_automod_filter(self, field, level):
         if field not in automod.HELIX_FIELDS + automod.GQL_FIELDS or type(level) is not int or not 0 <= level <= 4:
             raise InputError("Неверный фильтр или уровень AutoMod")
+        if field in automod.GQL_FIELDS and (self.config.gql_client_id or self.config.gql_token):
+            if not self.config.gql_client_id or not self.config.gql_token:
+                raise UserError("Для отдельного доступа укажите TWITCH_GQL_CLIENT_ID и TWITCH_GQL_TOKEN вместе.")
+            # Resolve the channel with Helix. Never send separate GQL credentials to Helix.
+            return await automod_gql.set_level(
+                self.session, self.config.gql_client_id, self.config.gql_token,
+                await self.channel(), field, level,
+            )
         channel, token, moderator = await self.moderator_access(AUTOMOD_SCOPE)
         params = {"broadcaster_id": channel, "moderator_id": moderator}
         path = "/moderation/automod/settings"
