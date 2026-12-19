@@ -120,7 +120,7 @@ async def test_chat_twitch_automod_permissions(role):
         api.set_automod.assert_not_awaited()
     else:
         assert [call.args for call in api.set_automod.await_args_list]==[(False,),(True,)]
-        assert channel.send.await_count==2
+        channel.send.assert_not_awaited()
 
 
 async def test_twitch_automod_bad_arguments_and_failures():

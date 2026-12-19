@@ -282,7 +282,7 @@ def create_app(service, channel, password, *, connected=lambda: False, public_ur
             return web.json_response({"replies": replies, "executed": executed})
         # Execution can change channel state. A delivery failure must never replay it.
         result = {"replies": replies, "executed": executed, "sent_count": 0, "sent": False}
-        if not replies:
+        if not replies or getattr(replies, "private", False):
             return web.json_response(result)
         if chat_console is None:
             result["delivery_error"] = "Команда обработана, но отправка в чат недоступна: консоль не подключена."

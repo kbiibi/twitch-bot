@@ -3,8 +3,8 @@ import time
 import asyncio
 import re
 import shlex
-from .errors import AutoModGQLError, UserError, InputError
-from .automod import FILTERS, GQL_FILTERS
+from .errors import AutoModError, UserError, InputError
+from .automod import FILTERS
 from .audit import ACTIONS, LOCAL_ACTIONS, PANEL_ACTOR, snapshot, diff
 from .custom_commands import command_name, RESERVED, DEFAULT_PIN_TEXT
 from .events import choices, event_definition, prediction_template, poll_template, duration_seconds
@@ -196,6 +196,7 @@ class CommandService:
                 replies=await self.execute(rendered,actor_id=actor_id,actor_name=actor_name,can_manage=can_manage,
                     source=source,roles=roles,message_id=message_id,_chain=(*_chain,name))
                 if not getattr(replies,'confirmed',bool(replies)):return []
+                if getattr(replies, 'private', False):success=None
                 if success is not None:replies=CommandResult([success.replace('{result}',' '.join(replies))[:450]])
             elif options['response_type']=='moderation':
                 if not can_manage:return []
@@ -236,6 +237,9 @@ class CommandService:
         clean = re.sub(r"[\s\u200b\u200c\u200d\u2060\ufeff\U000e0000]+$", "", content).lstrip()
         parts = clean.split(maxsplit=1)
         name = parts[0][1:].casefold() if parts and clean.startswith("!") else ""
+        silent_automod = name in FILTERS or (
+            name == "ам" and (len(parts) == 1 or parts[1].casefold() == "офф")
+        )
         is_pin = name == "закреп" or pin_text is not None
         action = None if name == "t" and len(parts) == 1 else ACTIONS.get(name)
         if pin_text is not None:
@@ -268,8 +272,8 @@ class CommandService:
                 self.store.record_audit(actor_id=actor_id, actor_name=actor, source=source,
                     action=action, target="!" + name, status="failed",
                     details={**details, "Ошибка": str(exc)})
-            if name in GQL_FILTERS:
-                raise AutoModGQLError(f"!{name} — {exc}", hint=exc.hint) from exc
+            if silent_automod:
+                raise AutoModError(f"!{name} — {exc}", hint=exc.hint) from exc
             if is_pin and source == "chat":
                 return []  # Pin diagnostics must not be broadcast to Twitch chat.
             raise
@@ -280,6 +284,9 @@ class CommandService:
                          "Изменения": diff(before, snapshot(self)) if before is not None else {}})
         if name == "t" and len(parts) == 1:
             return replies  # A title query must not use the title-change response template.
+        if silent_automod and replies:
+            from .command_templates import PrivateResult
+            return PrivateResult(replies)
         if is_pin:
             if pin_text is None and len(parts) == 2 and parts[1].casefold() == "статус":
                 return replies

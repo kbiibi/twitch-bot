@@ -44,9 +44,25 @@ async def test_invalid_admin_input_is_silent_and_does_not_mutate(tmp_path,comman
 
 
 
-async def test_admin_api_failure_still_reported():
+async def test_automod_failure_only_logged(caplog):
     api=SimpleNamespace(set_automod=AsyncMock(side_effect=UserError('Twitch не подтвердил действие')))
     channel=SimpleNamespace(name='streamer',send=AsyncMock())
     message=Message(content='!ам офф',author=SimpleNamespace(id='1',name='streamer'),channel=channel,tags={})
     await StreamBot.event_message(SimpleNamespace(config=Config('client','token','streamer'),service=CommandService(events=api)),message)
-    channel.send.assert_awaited_once_with('Twitch не подтвердил действие')
+    channel.send.assert_not_awaited()
+    assert 'Twitch не подтвердил действие' in caplog.text
+
+
+@pytest.mark.parametrize("command", ["!амагр 1", "!амдом 0", "!амумн 2"])
+async def test_automod_filter_chat_is_silent(command, caplog):
+    api = SimpleNamespace(set_automod_filter=AsyncMock())
+    channel = SimpleNamespace(name="streamer", send=AsyncMock())
+    author = SimpleNamespace(id="1", name="streamer")
+    message = Message(content=command, author=author, channel=channel, tags={})
+    bot = SimpleNamespace(config=Config("client", "token", "streamer"), service=CommandService(events=api))
+    await StreamBot.event_message(bot, message)
+    api.set_automod_filter.side_effect = UserError("AutoMod failed")
+    await StreamBot.event_message(bot, message)
+    assert api.set_automod_filter.await_count == 2
+    channel.send.assert_not_awaited()
+    assert "AutoMod failed" in caplog.text

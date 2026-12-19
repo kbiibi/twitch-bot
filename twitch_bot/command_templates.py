@@ -69,6 +69,11 @@ class CommandResult(list):
     confirmed = True
 
 
+class PrivateResult(CommandResult):
+    """Visible to the panel and audit log, never sent to Twitch chat."""
+    private = True
+
+
 class ActionReply(str):
     """A trusted /me envelope; ordinary text can never become a slash command."""
 

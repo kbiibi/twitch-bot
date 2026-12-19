@@ -4,7 +4,7 @@ from pathlib import Path
 import traceback
 import uuid
 from twitchio.ext import commands
-from .errors import AutoModGQLError, UserError, InputError
+from .errors import AutoModError, UserError, InputError
 from .chat_audit import ChatModerationObserver
 
 log = logging.getLogger(__name__)
@@ -94,7 +94,7 @@ class StreamBot(commands.Bot):
                 message_id=str((getattr(message,"tags",{}) or {}).get("id", "")))
         except InputError:
             replies = []
-        except AutoModGQLError as exc:
+        except AutoModError as exc:
             log.error("AutoMod %s%s", exc, " " + exc.hint if exc.hint else "")
             return
         except UserError as exc:
@@ -104,7 +104,8 @@ class StreamBot(commands.Bot):
         except Exception as exc:
             reference = error_reference(exc, "команды")
             replies = [f"Не удалось обработать команду. Код ошибки: {reference}; подробности в журнале бота."]
-        await send_replies(message.channel, replies)
+        if not getattr(replies, "private", False):
+            await send_replies(message.channel, replies)
 
     async def event_raw_data(self, data):
         # Observation stays active while chat commands are paused; it never sends
