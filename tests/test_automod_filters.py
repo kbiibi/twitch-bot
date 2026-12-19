@@ -77,14 +77,6 @@ async def test_unconfirmed_update_fails_even_if_only_other_level_differs(service
     assert service.store.audit_entries()["entries"][0]["status"] == "failed"
 
 
-async def test_smart_filter_only_links_to_dashboard(service):
-    assert await service.execute("!амумн 0", actor_id="viewer") == []
-    reply = await service.execute("!амумн 0", actor_id="mod", can_manage=True)
-    assert "не изменена" in reply[0] and "/u/streamer/settings/moderation" in reply[0]
-    assert service.store.audit_entries()["total"] == 0
-    service.events.request.assert_not_awaited()
-
-
 async def test_scope_and_owner_identity_for_individual_levels(service):
     api = service.events
     api.bot_scopes.clear()

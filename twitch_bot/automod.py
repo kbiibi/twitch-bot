@@ -1,7 +1,7 @@
-"""The individual AutoMod settings that Helix accepts together in a PUT."""
+"""AutoMod command registry and validation of Helix settings."""
 from .errors import UserError
 
-FILTERS = {
+HELIX_FILTERS = {
     "амагр": ("aggression", "Агрессия"),
     "аминв": ("disability", "Дискриминация по инвалидности"),
     "амизд": ("bullying", "Издевательства"),
@@ -11,14 +11,20 @@ FILTERS = {
     "аммат": ("swearing", "Ненормативная лексика"),
     "амсекс": ("sex_based_terms", "Лексика сексуального характера"),
 }
-FIELDS = tuple(field for field, _ in FILTERS.values())
+GQL_FILTERS = {
+    "амумн": ("smartDetectionLevel", "Умное обнаружение"),
+    "амдом": ("sexualHarassmentLevel", "Сексуальные домогательства"),
+}
+FILTERS = {**HELIX_FILTERS, **GQL_FILTERS}
+HELIX_FIELDS = tuple(field for field, _ in HELIX_FILTERS.values())
+GQL_FIELDS = tuple(field for field, _ in GQL_FILTERS.values())
 
 
 def levels(response):
     rows = response.get("data") if isinstance(response, dict) else None
     if not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict):
         raise UserError("Twitch не вернул настройки AutoMod")
-    values = {field: rows[0].get(field) for field in FIELDS}
+    values = {field: rows[0].get(field) for field in HELIX_FIELDS}
     if any(type(value) is not int or not 0 <= value <= 4 for value in values.values()):
         raise UserError("Twitch не подтвердил уровни всех фильтров AutoMod")
     return values

@@ -1,6 +1,6 @@
 """Official Helix operations; missing optional permissions never block chat startup."""
 import aiohttp
-from . import automod
+from . import automod, automod_gql
 from .errors import UserError, InputError
 from .events import duration_seconds
 
@@ -156,9 +156,11 @@ class Helix:
         return level
 
     async def set_automod_filter(self, field, level):
-        if field not in automod.FIELDS or type(level) is not int or not 0 <= level <= 4:
+        if field not in automod.HELIX_FIELDS + automod.GQL_FIELDS or type(level) is not int or not 0 <= level <= 4:
             raise InputError("Неверный фильтр или уровень AutoMod")
         channel, token, moderator = await self.moderator_access(AUTOMOD_SCOPE)
+        if field in automod.GQL_FIELDS:
+            return await automod_gql.set_level(self.session, self.config.client_id, token, channel, field, level)
         params = {"broadcaster_id": channel, "moderator_id": moderator}
         path = "/moderation/automod/settings"
         # Twitch resets omitted individual levels to zero. Never send overall_level here.

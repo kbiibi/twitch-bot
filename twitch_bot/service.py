@@ -347,13 +347,6 @@ class CommandService:
                 return [f"Закреплено сообщение (ID {current})" if current else "Нет закреплённого сообщения"]
             text = self.store.response(name) if self.store else DEFAULT_PIN_TEXT
             return await self._send_pin(text)
-        if name == "амумн":
-            if not can_manage:
-                return []
-            if arguments not in {"0", "1"}:
-                raise InputError("Укажите 0 или 1")
-            link = f"https://dashboard.twitch.tv/u/{self.channel_name}/settings/moderation" if self.channel_name else "https://dashboard.twitch.tv/"
-            return [f"Умная фильтрация не изменена. Настройте её в панели Twitch — {link}"]
         if name in FILTERS:
             if not can_manage:
                 return []
