@@ -1,4 +1,7 @@
 """Experimental adapter for AutoMod controls only exposed by the Twitch dashboard."""
+import logging
+import re
+
 import aiohttp
 
 from .automod import GQL_FIELDS
@@ -29,25 +32,84 @@ class AccessDenied(UserError):
     """HTTP rejection by the dashboard endpoint, independent of Helix scopes."""
 
 
+VALIDATE_URL = "https://id.twitch.tv/oauth2/validate"
+log = logging.getLogger(__name__)
+# Only known labels may reach the console, never arbitrary server text.
+REASONS = {
+    "unauthorized": "Unauthorized", "forbidden": "Forbidden",
+    "unauthenticated": "Unauthenticated", "invalid oauth token": "Invalid OAuth token",
+    "invalid token": "Invalid token", "invalid client id": "Invalid Client ID",
+    "client id and oauth token do not match": "Client ID and OAuth token do not match",
+    "invalid authorization token": "Invalid authorization token",
+    "persistedquerynotfound": "PersistedQueryNotFound", "access denied": "Access denied",
+    "integrity check failed": "Integrity check failed",
+}
+
+
+async def _validate(session, headers):
+    try:
+        async with session.get(VALIDATE_URL, headers={"Authorization": headers["Authorization"]},
+                               allow_redirects=False, timeout=5) as response:
+            if response.status == 401:
+                return "validate отклонил токен (401)"
+            if response.status != 200:
+                return f"validate недоступен (HTTP {response.status})"
+            data = await response.json()
+    except (aiohttp.ClientError, TimeoutError, ValueError):
+        return "проверка токена недоступна"
+    client = data.get("client_id") if isinstance(data, dict) else None
+    if not isinstance(client, str) or not client:
+        return "validate не вернул Client ID"
+    match = "совпадает" if client == headers["Client-Id"] else "не совпадает"
+    return f"токен действителен, Client ID {match}"
+
+
+def _diagnostic(response, payload, headers):
+    item = payload[0] if isinstance(payload, list) and payload else payload
+    item = item if isinstance(item, dict) else {}
+    errors = item.get("errors")
+    error = errors[0] if isinstance(errors, list) and errors and isinstance(errors[0], dict) else {}
+    ext = item.get("extensions")
+    ext = ext if isinstance(ext, dict) else {}
+    detail = error.get("extensions")
+    detail = detail if isinstance(detail, dict) else {}
+    request_id = (ext.get("requestID") or detail.get("requestID") or item.get("requestID")
+                  or response.headers.get("X-Request-ID") or response.headers.get("Request-ID"))
+    if (not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", request_id)
+            or headers["Authorization"].removeprefix("OAuth ") in request_id):
+        request_id = "нет"
+    for value in (detail.get("code"), error.get("message"), item.get("message"), item.get("error")):
+        if isinstance(value, str) and value.casefold() in REASONS:
+            return REASONS[value.casefold()], request_id
+    return "причина не распознана", request_id
+
+
 async def _post(session, headers, operation):
+    name = operation["operationName"]
     try:
         async with session.post(URL, headers=headers, json=[operation], allow_redirects=False) as response:
-            if response.status in (401, 403):
-                stage = "чтении" if operation["operationName"] == "ChannelAutoModSettings" else "сохранении"
-                raise AccessDenied(f"Twitch GQL вернул HTTP {response.status} при {stage} AutoMod.")
-            if response.status != 200:
-                raise UserError(f"Twitch GQL вернул HTTP {response.status}. Проверьте настройки AutoMod.")
-            batch = await response.json()
+            status = response.status
+            try:
+                batch = await response.json(content_type=None)
+            except (ValueError, aiohttp.ClientPayloadError):
+                batch = None
+            reason, request_id = _diagnostic(response, batch, headers)
     except (aiohttp.ClientError, TimeoutError, ValueError):
-        raise UserError("Не удалось получить ответ Twitch GQL. Проверьте AutoMod перед повтором.") from None
+        raise UserError(f"Нет ответа Twitch GQL для {name}. Проверьте AutoMod перед повтором.") from None
 
-    if not isinstance(batch, list) or len(batch) != 1 or not isinstance(batch[0], dict):
-        raise UserError("Неожиданный ответ Twitch GQL для AutoMod")
-    item = batch[0]
-    if item.get("errors") or not isinstance(item.get("data"), dict):
-        # Raw GQL errors may contain request data. Never relay those to chat or the audit log.
-        raise UserError(f"Twitch GQL не подтвердил операцию {operation['operationName']}. Проверьте AutoMod.")
-    return item["data"]
+    if status == 200 and isinstance(batch, list) and len(batch) == 1 and isinstance(batch[0], dict):
+        item = batch[0]
+        if not item.get("errors") and isinstance(item.get("data"), dict):
+            return item["data"]
+
+    validation = ""
+    if status in (401, 403) or reason in ("Unauthorized", "Forbidden", "Unauthenticated"):
+        validation = " · " + await _validate(session, headers)
+    log.error("AutoMod GQL %s · HTTP %s · %s · Request ID %s%s", name, status, reason, request_id, validation)
+    if status in (401, 403):
+        stage = "чтении" if name == "ChannelAutoModSettings" else "сохранении"
+        raise AccessDenied(f"Twitch GQL вернул HTTP {status} при {stage} AutoMod.")
+    raise UserError(f"Twitch GQL не подтвердил операцию {name} (HTTP {status}). Проверьте AutoMod.")
 
 
 def _levels(parent):

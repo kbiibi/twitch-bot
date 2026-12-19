@@ -48,13 +48,23 @@ async def gql(tmp_path, monkeypatch):
         if not responses:
             return web.Response(status=500)
         result = responses.pop(0)
+        if isinstance(result, web.Response):
+            return result
         if isinstance(result, int):
             return web.Response(status=result)
         return web.json_response(result)
 
+    validations = []
+
+    async def validate(request):
+        validations.append(request.headers["Authorization"])
+        return web.json_response({"client_id": "client"})
+
     app = web.Application()
+    app.router.add_get("/validate", validate)
     app.router.add_post("/gql", handle)
     async with TestServer(app) as server, aiohttp.ClientSession() as session:
+        monkeypatch.setattr(automod_gql, "VALIDATE_URL", str(server.make_url("/validate")))
         monkeypatch.setattr(automod_gql, "URL", str(server.make_url("/gql")))
         api = Helix(Config("client", "bot-token", "streamer"), session,
                     {"user_id": "7", "scopes": [AUTOMOD_SCOPE]})
@@ -62,7 +72,7 @@ async def gql(tmp_path, monkeypatch):
         api.request = AsyncMock(side_effect=AssertionError("Unexpected Helix request"))
         with CommandStore(tmp_path / "bot.db") as store:
             yield SimpleNamespace(service=CommandService(store=store, events=api),
-                                  requests=requests, responses=responses)
+                                  requests=requests, responses=responses, validations=validations)
 
 
 @pytest.mark.parametrize("command,field", COMMANDS.items())
@@ -219,3 +229,20 @@ async def test_incomplete_gql_pair_rejected_locally(gql, options):
     with pytest.raises(UserError, match="TWITCH_GQL_TOKEN"):
         await api.set_automod_filter("smartDetectionLevel", 1)
     assert not gql.requests
+
+
+@pytest.mark.parametrize("client,expected", [("client", "ID совпадает"), ("other", "ID не совпадает")])
+async def test_console_diagnostics(gql, caplog, client, expected):
+    gql.service.events.config = Config("client", "bot-token", "streamer",
+                                       gql_client_id=client, gql_token="test-secret")
+    gql.responses.append(web.json_response({
+        "error": "Unauthorized", "message": "private test-secret",
+        "extensions": {"requestID": "01SAFEID"},
+    }, status=401))
+    with pytest.raises(UserError):
+        await gql.service.execute("!амумн 2", actor_id="mod", can_manage=True)
+    assert gql.validations == ["OAuth test-secret"]
+    for text in ("ChannelAutoModSettings", "HTTP 401", "Unauthorized", "01SAFEID", expected):
+        assert text in caplog.text
+    assert "test-secret" not in caplog.text and "private" not in caplog.text
+    assert "01SAFEID" not in str(gql.service.store.audit_entries())
