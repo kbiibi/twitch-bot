@@ -8,6 +8,7 @@ from .automod import GQL_FIELDS
 from .errors import UserError
 
 URL = "https://gql.twitch.tv/gql"
+READ_HASH = "c75933902889f6f788df90e3c2b4ce5e98ae34740842a6db36375ca56e6d41d5"
 UPDATE_HASH = "00e8646bd35b8796fd6aa63a268945c42d72dc8759615f18a1ba3714dd6d670c"
 # The dashboard writes a complete detailedLevels object, including disabled filters.
 LEVELS = (
@@ -15,17 +16,6 @@ LEVELS = (
     "nameCallingLevel", "profanityLevel", "racismLevel", "sexualityLevel",
     *GQL_FIELDS,
 )
-# Only the mutation's persisted query was supplied. Use an explicit query for reads.
-READ_QUERY = """
-query ChannelAutoModSettings($channelID: ID!) {
-  channel(id: $channelID) {
-    id
-    autoModConfiguration {
-      detailedLevels { %s }
-    }
-  }
-}
-""" % " ".join(LEVELS)
 
 
 class AccessDenied(UserError):
@@ -127,7 +117,7 @@ async def set_level(session, client_id, token, channel_id, field, level):
     data = await _post(session, headers, {
         "operationName": "ChannelAutoModSettings",
         "variables": {"channelID": channel_id},
-        "query": READ_QUERY,
+        "extensions": {"persistedQuery": {"version": 1, "sha256Hash": READ_HASH}},
     })
     channel = data.get("channel")
     if not isinstance(channel, dict) or channel.get("id") != channel_id:

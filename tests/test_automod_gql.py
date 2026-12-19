@@ -90,7 +90,10 @@ async def test_change_single_level(gql, command, field, level):
         assert h["Client-Id"] == "client"
     assert query["operationName"] == "ChannelAutoModSettings"
     assert query["variables"] == {"channelID": "42"}
-    assert all(key in query["query"] for key in LEVELS)
+    assert "query" not in query
+    assert query["extensions"] == {"persistedQuery": {
+        "version": 1, "sha256Hash": "c75933902889f6f788df90e3c2b4ce5e98ae34740842a6db36375ca56e6d41d5",
+    }}
     assert mutation["operationName"] == "StandaloneUpdateAutoModLevels"
     assert mutation["extensions"]["persistedQuery"] == {
         "version": 1, "sha256Hash": "00e8646bd35b8796fd6aa63a268945c42d72dc8759615f18a1ba3714dd6d670c",
