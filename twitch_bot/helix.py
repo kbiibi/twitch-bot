@@ -159,10 +159,21 @@ class Helix:
         if field not in automod.HELIX_FIELDS + automod.GQL_FIELDS or type(level) is not int or not 0 <= level <= 4:
             raise InputError("Неверный фильтр или уровень AutoMod")
         channel, token, moderator = await self.moderator_access(AUTOMOD_SCOPE)
-        if field in automod.GQL_FIELDS:
-            return await automod_gql.set_level(self.session, self.config.client_id, token, channel, field, level)
         params = {"broadcaster_id": channel, "moderator_id": moderator}
         path = "/moderation/automod/settings"
+        if field in automod.GQL_FIELDS:
+            try:
+                return await automod_gql.set_level(self.session, self.config.client_id, token, channel, field, level)
+            except automod_gql.AccessDenied as error:
+                # Diagnose with the same identity. Never retry the mutation or switch accounts.
+                try:
+                    settings = await self.request("GET", path, params=params, token=token)
+                    automod.levels(settings)
+                except UserError:
+                    diagnostic = "Проверить чтение через Helix не удалось."
+                else:
+                    diagnostic = "Чтение AutoMod через Helix работает с тем же токеном."
+                raise UserError(f"{error} {diagnostic} Проверьте настройку в панели Twitch.") from None
         # Twitch resets omitted individual levels to zero. Never send overall_level here.
         current = await self.request("GET", path, params=params, token=token)
         body = automod.levels(current)

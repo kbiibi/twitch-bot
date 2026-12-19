@@ -25,11 +25,16 @@ query ChannelAutoModSettings($channelID: ID!) {
 """ % " ".join(LEVELS)
 
 
+class AccessDenied(UserError):
+    """HTTP rejection by the dashboard endpoint, independent of Helix scopes."""
+
+
 async def _post(session, headers, operation):
     try:
         async with session.post(URL, headers=headers, json=[operation], allow_redirects=False) as response:
             if response.status in (401, 403):
-                raise UserError("Twitch GQL отклонил доступ к AutoMod. Проверьте права аккаунта.")
+                stage = "чтении" if operation["operationName"] == "ChannelAutoModSettings" else "сохранении"
+                raise AccessDenied(f"Twitch GQL вернул HTTP {response.status} при {stage} AutoMod.")
             if response.status != 200:
                 raise UserError(f"Twitch GQL вернул HTTP {response.status}. Проверьте настройки AutoMod.")
             batch = await response.json()

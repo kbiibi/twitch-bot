@@ -110,7 +110,7 @@ async def test_guards_prevent_requests(gql, command):
 
 
 @pytest.mark.parametrize("response", [
-    401, 403, 429, [], [None], read(LEVELS, "other"), read({}),
+    429, [], [None], read(LEVELS, "other"), read({}),
     read({**LEVELS, "smartDetectionLevel": False}), read({**LEVELS, "aggressionLevel": 5}),
     [{"data": {"channel": None}}], [{**read(LEVELS)[0], "errors": [{"message": "private"}]}],
 ])
@@ -146,3 +146,27 @@ async def test_owner_fallback_and_no_rewrite_if_already_set(gql):
     api.owner_access.assert_awaited_once_with(AUTOMOD_SCOPE)
     assert len(gql.requests) == 1
     assert gql.requests[0][0]["Authorization"] == "OAuth owner-token"
+
+
+@pytest.mark.parametrize("status", [401, 403])
+@pytest.mark.parametrize("writing", [False, True])
+@pytest.mark.parametrize("helix_ok", [False, True])
+async def test_gql_denial_checks_same_identity_without_retry(gql, status, writing, helix_ok):
+    from twitch_bot.automod import HELIX_FIELDS
+    api = gql.service.events
+    if writing:
+        gql.responses.append(read(LEVELS))
+    gql.responses.append(status)
+    api.request = AsyncMock(return_value={"data": [dict.fromkeys(HELIX_FIELDS, 1)]},
+                            side_effect=None if helix_ok else UserError("private"))
+    with pytest.raises(UserError) as exc:
+        await gql.service.execute("!амумн 1", actor_id="mod", can_manage=True)
+    message = str(exc.value)
+    assert f"HTTP {status}" in message
+    assert ("сохранении" if writing else "чтении") in message
+    assert ("работает с тем же токеном" if helix_ok else "не удалось") in message
+    assert "private" not in message and "bot-token" not in message
+    assert len(gql.requests) == (2 if writing else 1)
+    api.request.assert_awaited_once_with("GET", "/moderation/automod/settings",
+                                        params={"broadcaster_id": "42", "moderator_id": "7"}, token="bot-token")
+    assert gql.service.store.audit_entries()["entries"][0]["status"] == "failed"
