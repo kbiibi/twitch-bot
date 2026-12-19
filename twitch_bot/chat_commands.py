@@ -14,7 +14,7 @@ KEYS = {
 VALUES = {
     'user_level':{'все':'everyone','подписчики':'subscriber','вип':'vip',
                   'модераторы':'moderator','модератор':'moderator','стример':'broadcaster','владелец':'broadcaster'},
-    'response_type':{'сообщение':'say','действие':'action','команда':'command','модерация':'moderation'},
+    'response_type':{'сообщение':'say','действие':'action','команда':'command','модерация':'moderation','закреп':'pin'},
     'stream_status':{'всегда':'both','оба':'both','онлайн':'online','офлайн':'offline'},
 }
 

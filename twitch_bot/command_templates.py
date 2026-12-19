@@ -19,12 +19,12 @@ def validate_options(options, kind):
     if not isinstance(options,dict) or set(options)-set(DEFAULT_OPTIONS):
         raise InputError('Неизвестные настройки команды')
     result={**DEFAULT_OPTIONS,**options}
-    if not isinstance(result['user_level'],str) or result['user_level'] not in LEVELS or not isinstance(result['response_type'],str) or result['response_type'] not in {'say','action','command','moderation'}:
+    if not isinstance(result['user_level'],str) or result['user_level'] not in LEVELS or not isinstance(result['response_type'],str) or result['response_type'] not in {'say','action','command','moderation','pin'}:
         raise InputError('Неверная роль или тип ответа')
     if kind!='text' and (LEVELS[result['user_level']]<3 or result['response_type']!='say'):
         raise InputError('Действия канала доступны только модераторам и стримеру')
-    if result['response_type']=='moderation' and LEVELS[result['user_level']]<3:
-        raise InputError('Модерация доступна только модераторам и стримеру')
+    if result['response_type'] in {'moderation','pin'} and LEVELS[result['user_level']]<3:
+        raise InputError('Модерация и закрепление доступны только модераторам и стримеру')
     for key in ('global_cooldown','user_cooldown'):
         if type(result[key]) is not int or not 0<=result[key]<=86400:
             raise InputError('Задержка: целое число от 0 до 86400 секунд')

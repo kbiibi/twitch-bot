@@ -4,6 +4,7 @@ import asyncio
 import re
 import shlex
 from .errors import UserError, InputError
+from .automod import FILTERS
 from .audit import ACTIONS, LOCAL_ACTIONS, PANEL_ACTOR, snapshot, diff
 from .custom_commands import command_name, RESERVED, DEFAULT_PIN_TEXT
 from .events import choices, event_definition, prediction_template, poll_template, duration_seconds
@@ -186,7 +187,11 @@ class CommandService:
             rendered=await template.render(text)
             success=await template.render(options['success_response']) if options['response_type'] in {'command','moderation'} and options['success_response'] else None
             if success is not None and len(success)>450:raise InputError('Ответ после подстановки длиннее 450 символов')
-            if options['response_type']=='command':
+            if options['response_type']=='pin':
+                if not can_manage:return []
+                replies = await self._execute_audited(content, actor_id=actor_id, actor_name=actor_name,
+                    can_manage=can_manage, source=source, pin_text=rendered)
+            elif options['response_type']=='command':
                 if not rendered.startswith('!'):raise InputError('Укажите вызов !команда')
                 replies=await self.execute(rendered,actor_id=actor_id,actor_name=actor_name,can_manage=can_manage,
                     source=source,roles=roles,message_id=message_id,_chain=(*_chain,name))
@@ -227,11 +232,14 @@ class CommandService:
         while len(self.command_limits)>10000:self.command_limits.pop(next(iter(self.command_limits)))
         return replies
 
-    async def _execute_audited(self, content, *, actor_id, actor_name=None, can_manage=False, source="chat"):
+    async def _execute_audited(self, content, *, actor_id, actor_name=None, can_manage=False, source="chat", pin_text=None):
         clean = re.sub(r"[\s\u200b\u200c\u200d\u2060\ufeff\U000e0000]+$", "", content).lstrip()
         parts = clean.split(maxsplit=1)
         name = parts[0][1:].casefold() if parts and clean.startswith("!") else ""
+        is_pin = name == "закреп" or pin_text is not None
         action = None if name == "t" and len(parts) == 1 else ACTIONS.get(name)
+        if pin_text is not None:
+            action = ACTIONS["закреп"]
         if name == "gamen" and len(parts) == 2 and parts[1].split()[0].casefold() == "удалить":
             action = "Удаление команды категории"
         if self.store and not action:
@@ -249,7 +257,10 @@ class CommandService:
         details = {"Команда": clean[:2000]} if audited else None
         actor = PANEL_ACTOR if source == "panel" else (actor_name or actor_id)
         try:
-            replies = await self._execute(content, actor_id=actor_id, actor_name=actor_name, can_manage=can_manage)
+            if pin_text is not None:
+                replies = await self._send_pin(pin_text)
+            else:
+                replies = await self._execute(content, actor_id=actor_id, actor_name=actor_name, can_manage=can_manage)
         except InputError:
             raise
         except UserError as exc:
@@ -257,7 +268,7 @@ class CommandService:
                 self.store.record_audit(actor_id=actor_id, actor_name=actor, source=source,
                     action=action, target="!" + name, status="failed",
                     details={**details, "Ошибка": str(exc)})
-            if name == "закреп" and source == "chat":
+            if is_pin and source == "chat":
                 return []  # Pin diagnostics must not be broadcast to Twitch chat.
             raise
         if audited and replies:
@@ -267,8 +278,8 @@ class CommandService:
                          "Изменения": diff(before, snapshot(self)) if before is not None else {}})
         if name == "t" and len(parts) == 1:
             return replies  # A title query must not use the title-change response template.
-        if name == "закреп":
-            if len(parts) == 2 and parts[1].casefold() == "статус":
+        if is_pin:
+            if pin_text is None and len(parts) == 2 and parts[1].casefold() == "статус":
                 return replies
             from .command_templates import CommandResult
             return CommandResult() if replies else []  # Already sent through Helix.
@@ -281,6 +292,12 @@ class CommandService:
                 if template is not None:
                     return [template.replace("{result}", " ".join(replies))]
         return replies
+
+    async def _send_pin(self, text):
+        if self.pinner is None:
+            raise UserError("Закрепление через Helix не подключено")
+        message_id = await self.pinner.send_and_pin(text)
+        return [f"Сообщение закреплено (ID {message_id})"]
 
     async def _execute(self, content, *, actor_id, actor_name=None, can_manage=False):
         # Some Twitch clients append invisible markers to repeated messages.
@@ -310,7 +327,7 @@ class CommandService:
                 not parts
                 or (len(parts) == 1 and action in {"снять", "статус"})
                 or (len(parts) == 2 and action == "id" and re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", parts[1]))
-                or (len(parts) == 2 and action == "время" and re.fullmatch(r"[1-9][0-9]{0,8}", parts[1]))
+                or (len(parts) == 2 and action == "время" and re.fullmatch(r"[1-9][0-9]{1,3}", parts[1]) and 30 <= int(parts[1]) <= 1800)
             )
             if not valid:
                 raise InputError("Неверные параметры закрепления")
@@ -329,8 +346,25 @@ class CommandService:
                 current = await self.pinner.current()
                 return [f"Закреплено сообщение (ID {current})" if current else "Нет закреплённого сообщения"]
             text = self.store.response(name) if self.store else DEFAULT_PIN_TEXT
-            message_id = await self.pinner.send_and_pin(text)
-            return [f"Сообщение закреплено (ID {message_id})"]
+            return await self._send_pin(text)
+        if name == "амумн":
+            if not can_manage:
+                return []
+            if arguments not in {"0", "1"}:
+                raise InputError("Укажите 0 или 1")
+            link = f"https://dashboard.twitch.tv/u/{self.channel_name}/settings/moderation" if self.channel_name else "https://dashboard.twitch.tv/"
+            return [f"Умная фильтрация не изменена. Настройте её в панели Twitch — {link}"]
+        if name in FILTERS:
+            if not can_manage:
+                return []
+            if not re.fullmatch("[0-4]", arguments):
+                raise InputError("Укажите уровень AutoMod от 0 до 4")
+            if self.events is None:
+                raise UserError("Twitch API не подключён. Перезапустите через main.py.")
+            field, label = FILTERS[name]
+            async with self.event_lock:
+                await self.events.set_automod_filter(field, int(arguments))
+            return [f"Twitch AutoMod — {label}, уровень {arguments}"]
         if name == "ам":
             if not can_manage:
                 return []

@@ -86,7 +86,7 @@ async def test_reconnection_does_not_send_pin_message():
 @pytest.fixture
 def api():
     client = Helix(Config('client','token','streamer'), None,
-                   {'user_id':'9','scopes':['user:write:chat']})
+                   {'user_id':'9','scopes':['user:write:chat','moderator:manage:chat_messages']})
     client.channel_id = '42'
     client.request = AsyncMock()
     return client
@@ -108,8 +108,8 @@ async def test_send_pin_verifies_without_reposting(api):
 async def test_manage_pin(api):
     from unittest.mock import call
     service = CommandService(pinner=ChatPin(api))
-    api.request.side_effect = [{}, {'data':[{'message_id':'abc'}]}, {},
-                               {'data':[{'message_id':'abc'}]}, {}, {'data':[]}]
+    current = {'data':[{'message_id':'abc'}]}
+    api.request.side_effect = [{}, current, current, {}, current, current, {}, {'data':[]}]
 
     async def run(args):
         return await service.execute('!закреп '+args, actor_id='9', can_manage=True)
@@ -121,10 +121,10 @@ async def test_manage_pin(api):
     assert await run('статус') == ['Нет закреплённого сообщения']
     params = {'broadcaster_id':'42','moderator_id':'9'}
     assert api.request.await_args_list == [
-        call(method, '/chat/pins', params=params, body=body)
-        for method, body in [('PUT', {'message_id':'abc'}), ('GET', None),
-                             ('PATCH', {'duration':60}), ('GET', None),
-                             ('DELETE', None), ('GET', None)]
+        call(method, '/chat/pins', params={**params, **query})
+        for method, query in [('PUT', {'message_id':'abc'}), ('GET', {}), ('GET', {}),
+                              ('PATCH', {'message_id':'abc', 'duration_seconds':60}),
+                              ('GET', {}), ('GET', {}), ('DELETE', {'message_id':'abc'}), ('GET', {})]
     ]
 
 
@@ -135,8 +135,50 @@ async def test_confirmed_pin_and_missing_scope(api):
         await pin.send_and_pin('Text')
     api.request.assert_not_awaited()
     api.bot_scopes.add('user:write:chat')
+    with pytest.raises(UserError, match='moderator:manage:chat_messages'):
+        await pin.send_and_pin('Text')
+    api.request.assert_not_awaited()
+    api.bot_scopes.add('moderator:manage:chat_messages')
     api.request.side_effect = [
         {'data':[{'is_sent':True,'message_id':'new'}]},
         {'data':[{'message_id':'new'}]},
     ]
     assert await pin.send_and_pin('Text') == 'new'
+
+
+@pytest.mark.parametrize("command", ["!закреп снять", "!закреп время 60"])
+async def test_no_current_pin_never_changes_another_message(api, command):
+    api.request.return_value = {"data": []}
+    with pytest.raises(UserError, match="нет закреплённого"):
+        await CommandService(pinner=ChatPin(api)).execute(command, actor_id="7", can_manage=True, source="panel")
+    assert api.request.await_count == 1
+    assert api.request.await_args.args[0] == "GET"
+
+
+@pytest.mark.parametrize("duration", [0, 29, 1801, -1])
+async def test_invalid_duration_never_calls_twitch(api, duration):
+    with pytest.raises(InputError):
+        await CommandService(pinner=ChatPin(api)).execute(f"!закреп время {duration}", actor_id="7", can_manage=True)
+    api.request.assert_not_awaited()
+
+
+async def test_custom_pin_through_helix_once_with_rendered_text(tmp_path, api):
+    from unittest.mock import call
+    api.request.side_effect = [
+        {"data": [{"is_sent": True, "message_id": "announcement"}]},
+        {"data": [{"message_id": "announcement"}]},
+    ]
+    with CommandStore(tmp_path / "db") as store:
+        service = CommandService(store=store, events=api, pinner=ChatPin(api))
+        mod = {"actor_id": "9", "can_manage": True}
+        await service.execute("!командадд !анонс --тип=закреп -- Сегодня на канале $(channel) — $(1:)", **mod)
+        api.request.assert_not_awaited()
+        result = await service.execute("!анонс Турнир в 19:00", **mod)
+        assert result.confirmed and not result
+        assert api.request.await_args_list == [
+            call("POST", "/chat/messages", body={
+                "broadcaster_id": "42", "sender_id": "9", "pin": True,
+                "message": "Сегодня на канале streamer — Турнир в 19:00",
+            }),
+            call("GET", "/chat/pins", params={"broadcaster_id": "42", "moderator_id": "9"}),
+        ]

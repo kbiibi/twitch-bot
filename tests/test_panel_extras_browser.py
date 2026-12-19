@@ -428,3 +428,22 @@ async def test_fast_cursor_approach_startles_then_retreats_with_original_sprites
     await page.clock.run_for(1000)
     assert await pet.get_attribute('data-behavior')=='gallop'
     assert 'flutters_gallop' in await pet.locator('.companion-handle img').get_attribute('src')
+
+
+async def test_pin_preset_persists_without_allowing_viewers(extras_page):
+    page = extras_page
+    await page.locator('a[data-page="commands"]').click()
+    await page.locator('#open-create').click()
+    await page.locator('#create-name').fill('!анонс')
+    await page.locator('#create-user-level').select_option('everyone')
+    await page.locator('#create-preset').select_option('pin')
+    assert await page.locator('#create-response-type').input_value() == 'pin'
+    assert await page.locator('#create-user-level').input_value() == 'moderator'
+    assert await page.locator('#create-user-level option[value="everyone"]').evaluate("option => option.disabled")
+    assert await page.locator('#create-message-triggers').is_hidden()
+    await page.locator('#create-form button.primary').click()
+    await page.locator('#create-dialog').wait_for(state='hidden')
+    await page.get_by_role('button', name='Изменить текст !анонс', exact=True).click()
+    assert await page.locator('#edit-response-type').input_value() == 'pin'
+    assert '$(1:)' in await page.locator('#edit-value').input_value()
+    assert await page.locator('#edit-user-level option[value="vip"]').evaluate("option => option.disabled")

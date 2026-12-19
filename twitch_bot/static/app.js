@@ -9,6 +9,12 @@ const descriptions = {
   "закреп":"Отправить сохранённый текст и закрепить сообщение",
   "вкл":"Включить бота", "выкл":"Приостановить бота", "помощь":"Список команд",
   "казвкл":"Включить режим казино (игры удалены)", "казвыкл":"Отключить режим казино",
+  "амумн":"Ссылка на умную фильтрацию в панели Twitch",
+  "амагр":"AutoMod 0–4 · Агрессия", "аминв":"AutoMod 0–4 · Дискриминация по инвалидности",
+  "амизд":"AutoMod 0–4 · Издевательства", "амгендерн":"AutoMod 0–4 · Ориентация, пол и гендер",
+  "амшов":"AutoMod 0–4 · Шовинизм в отношении женщин", "аммат":"AutoMod 0–4 · Ненормативная лексика",
+  "амраса":"AutoMod 0–4 · Раса, этническая принадлежность и религия",
+  "амсекс":"AutoMod 0–4 · Лексика сексуального характера",
   "ам":"Управление Twitch AutoMod", "банс":"Локальные правила (наказания отключены)",
   "командаизм":"Изменить текст команды из чата", "команданастр":"Изменить доступ и настройки команды из чата",
   "командадд":"Создать текстовую команду", "командел":"Удалить пользовательскую команду",
@@ -148,7 +154,7 @@ $("#create-form").onsubmit=async event=>{
 };
 $("#execute-form").onsubmit=async event=>{
  event.preventDefault();busy=true;event.submitter.disabled=true;$("#execute-result").textContent="Выполняется…";
- try{const result=await api("/execute","POST",{command:$("#execute-command").value.trim()});$("#execute-result").textContent=result.replies.join("\n")||"Команда не выполнена: проверь ввод, переключатели и состояние бота.";state=await api("/state");render();}
+ try{const result=await api("/execute","POST",{command:$("#execute-command").value.trim()});$("#execute-result").textContent=result.replies.join("\n")||(result.executed?"Команда выполнена":"Команда не выполнена: проверь ввод, переключатели и состояние бота.");state=await api("/state");render();}
  catch(e){$("#execute-result").textContent=e.message;}finally{busy=false;event.submitter.disabled=false;}
 };
 window.addEventListener("hashchange",navigate);
@@ -334,6 +340,7 @@ const commandPresets={
  guess:{text:"$(numbergame 1 100)",user_level:"everyone",global_cooldown:0,user_cooldown:0},
  count:{text:"Эту команду вызвали $(count) раз.",user_level:"everyone",global_cooldown:5},
  condition:{text:'$(if "$(1)" == "да" "$(user), принято!" "$(user), напиши да.")',user_level:"everyone"},
+ pin:{text:"Сегодня на канале $(channel) — $(1:)",response_type:"pin",user_level:"moderator"},
  chain:{text:"!t $(1:)",response_type:"command",user_level:"moderator"},
  timeout:{text:"/timeout $(1) 600 $(2:)",response_type:"moderation",user_level:"moderator",global_cooldown:2,success_response:"Таймаут для $(1) выдан."}
 };
@@ -372,10 +379,10 @@ function syncEditorKind(prefix,kind){
 function syncResponseType(prefix){
  const type=$("#"+prefix+"-response-type").value;
  const level=$("#"+prefix+"-user-level");
- if($("#"+prefix+"-dialog").dataset.commandKind==="text")$(prefix==="create"?"#value-label":"#edit-label").textContent={say:"Текст ответа",action:"Текст действия /me",command:"Вызов !команды",moderation:"Действие Twitch"}[type];
- [...level.options].forEach(option=>{if(["everyone","subscriber","vip"].includes(option.value))option.disabled=type==="moderation"||$("#"+prefix+"-response-type").disabled;});
- if(type==="moderation"&&["everyone","subscriber","vip"].includes(level.value))level.value="moderator";
- $("#"+prefix+"-type-hint").textContent={say:"Бот отправит текст с подстановками.",action:"Бот отправит сообщение действием /me.",command:"Укажи !команду и аргументы. Вложенный вызов проверяет права автора; до 5 уровней.",moderation:"Укажи /timeout, /ban, /unban, /warn или режим чата. Действие выполняет аккаунт бота через Twitch API и записывает в журнал."}[type];
+ if($("#"+prefix+"-dialog").dataset.commandKind==="text")$(prefix==="create"?"#value-label":"#edit-label").textContent={say:"Текст ответа",action:"Текст действия /me",command:"Вызов !команды",pin:"Текст закрепляемого сообщения",moderation:"Действие Twitch"}[type];
+ [...level.options].forEach(option=>{if(["everyone","subscriber","vip"].includes(option.value))option.disabled=["moderation","pin"].includes(type)||$("#"+prefix+"-response-type").disabled;});
+ if(["moderation","pin"].includes(type)&&["everyone","subscriber","vip"].includes(level.value))level.value="moderator";
+ $("#"+prefix+"-type-hint").textContent={say:"Бот отправит текст с подстановками.",action:"Бот отправит сообщение действием /me.",command:"Укажи !команду и аргументы. Вложенный вызов проверяет права автора; до 5 уровней.",pin:"Бот отправит и закрепит текст после подстановок. Только для стримера и модераторов. До 450 символов.",moderation:"Укажи /timeout, /ban, /unban, /warn или режим чата. Действие выполняет аккаунт бота через Twitch API и записывает в журнал."}[type];
  $("#"+prefix+"-success-label").hidden=!["command","moderation"].includes(type);
  updateGameHint(prefix);
  const triggers=$("#"+prefix+"-message-triggers");triggers.hidden=!["say","action"].includes(type)||$("#"+prefix+"-response-type").disabled;

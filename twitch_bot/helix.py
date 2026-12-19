@@ -1,5 +1,6 @@
 """Official Helix operations; missing optional permissions never block chat startup."""
 import aiohttp
+from . import automod
 from .errors import UserError, InputError
 from .events import duration_seconds
 
@@ -79,6 +80,8 @@ class Helix:
     async def send_bot_message(self, text, *, pin=False):
         if "user:write:chat" not in self.bot_scopes:
             raise UserError("Токену бота нужен scope user:write:chat")
+        if pin and "moderator:manage:chat_messages" not in self.bot_scopes:
+            raise UserError("Для закрепления нужен scope moderator:manage:chat_messages")
         body = {"broadcaster_id": await self.channel(), "sender_id": self.bot_id, "message": text}
         if pin:
             body["pin"] = True
@@ -151,6 +154,20 @@ class Helix:
         if not settings or settings[0].get("overall_level") != level:
             raise UserError("Twitch не подтвердил изменение AutoMod. Проверьте настройки канала перед повтором.")
         return level
+
+    async def set_automod_filter(self, field, level):
+        if field not in automod.FIELDS or type(level) is not int or not 0 <= level <= 4:
+            raise InputError("Неверный фильтр или уровень AutoMod")
+        channel, token, moderator = await self.moderator_access(AUTOMOD_SCOPE)
+        params = {"broadcaster_id": channel, "moderator_id": moderator}
+        path = "/moderation/automod/settings"
+        # Twitch resets omitted individual levels to zero. Never send overall_level here.
+        current = await self.request("GET", path, params=params, token=token)
+        body = automod.levels(current)
+        body[field] = level
+        result = await self.request("PUT", path, params=params, token=token, body=body)
+        if automod.levels(result) != body:
+            raise UserError("Twitch не подтвердил изменение фильтров AutoMod. Проверьте настройки канала.")
 
     async def current(self, kind, token, channel, statuses):
         data = await self.request("GET", "/" + kind,

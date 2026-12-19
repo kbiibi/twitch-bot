@@ -3,11 +3,12 @@ import json
 from pathlib import Path
 import re
 import sqlite3
+from .automod import FILTERS
 from .errors import UserError, InputError
 
 DEFAULT_PIN_TEXT = "Телеграм - t.me/nikitaskalk / Донат - donationalerts.com/r/nikitasa_"
 
-RESERVED = {"закреп", "преддел", "пулладд", "пуллдел", "ам", "командел", "казвкл", "казвыкл", "вкл", "выкл", "командадд", "командаизм", "команданастр", "помощь", "банс", "пулл", "эндпулл", "пред", "предвин", "предз", "эндпред", "предадд", "t", "g", "mc", "rb", "cs", "j", "gamen"}
+RESERVED = {*FILTERS, "амумн", "закреп", "преддел", "пулладд", "пуллдел", "ам", "командел", "казвкл", "казвыкл", "вкл", "выкл", "командадд", "командаизм", "команданастр", "помощь", "банс", "пулл", "эндпулл", "пред", "предвин", "предз", "эндпред", "предадд", "t", "g", "mc", "rb", "cs", "j", "gamen"}
 
 
 def command_name(value):

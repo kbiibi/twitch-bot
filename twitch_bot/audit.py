@@ -4,8 +4,10 @@ The local password identifies a panel session, not a Twitch user. Never attribut
 panel actions to the channel owner without Twitch OAuth proof.
 """
 import json
+from .automod import FILTERS
 
 ACTIONS = {
+    **{name: "Twitch AutoMod — " + label for name, (_, label) in FILTERS.items()},
     "закреп": "Закрепление сообщения",
     "вкл": "Включение бота", "выкл": "Отключение бота",
     "казвкл": "Включение режима казино", "казвыкл": "Отключение режима казино",

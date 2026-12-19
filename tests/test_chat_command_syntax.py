@@ -268,3 +268,43 @@ async def test_edit_keeps_current_round_unless_game_bounds_change(chat,caplog,mo
     await send(chat,'!командаизм !угадай $(numbergame 1 1000)')
     assert store.game_state('угадай')['secret']==73 and store.game_state('угадай')['attempts']==0
     assert len([r for r in caplog.records if r.name=='twitch_bot.games'])==2
+
+
+async def test_custom_pin_has_own_template_and_no_duplicate_chat_reply(chat):
+    store, service, _, _, _ = chat
+    service.pinner = SimpleNamespace(send_and_pin=AsyncMock(return_value="pinned-id"))
+    original = store.response("закреп")
+    assert await send(chat, "!командадд !анонс --тип=закреп --алиасы=новости -- $(user) — $(1:)") == [
+        "Команда !анонс сохранена"]
+    assert store.options("анонс")["response_type"] == "pin"
+    assert await send(chat, "!анонс тест", mod=False, vip=True) == []
+    service.pinner.send_and_pin.assert_not_awaited()
+    assert await send(chat, "!новости Турнир в 19:00") == []
+    service.pinner.send_and_pin.assert_awaited_once_with("moderator — Турнир в 19:00")
+    entry = store.audit_entries()["entries"][0]
+    assert entry["status"] == "success" and entry["target"] == "!анонс"
+    assert store.response("закреп") == original
+    await send(chat, "!командаизм !анонс Новый текст")
+    assert await send(chat, "!анонс") == []
+    service.pinner.send_and_pin.assert_awaited_with("Новый текст")
+
+
+@pytest.mark.parametrize("flags", ["--доступ=все", "--доступ=вип", "--доступ=подписчики",
+                                   "--ключи=тест", "--regex=тест"])
+async def test_pin_rejects_viewer_roles_and_message_triggers(chat, flags):
+    assert await send(chat, f"!командадд !анонс --тип=закреп {flags} -- Анонс") == []
+    assert chat[0].get("анонс") is None
+
+
+async def test_failed_custom_pin_does_not_confirm_chain_or_count(chat):
+    from twitch_bot.errors import UserError
+    store, service, _, _, _ = chat
+    service.pinner = SimpleNamespace(send_and_pin=AsyncMock(side_effect=UserError("нет подтверждения")))
+    await send(chat, "!командадд !анонс --тип=закреп -- Новость $(count)")
+    await send(chat, "!командадд !обёртка --тип=команда --доступ=все --ответ=Успех -- !анонс")
+    assert await send(chat, "!обёртка", mod=False) == []
+    service.pinner.send_and_pin.assert_not_awaited()
+    assert await send(chat, "!обёртка") == []
+    service.pinner.send_and_pin.assert_awaited_once_with("Новость 1")
+    assert store.counter("анонс") == 0
+    assert store.audit_entries()["entries"][0]["status"] == "failed"
