@@ -3,8 +3,8 @@ import time
 import asyncio
 import re
 import shlex
-from .errors import UserError, InputError
-from .automod import FILTERS
+from .errors import AutoModGQLError, UserError, InputError
+from .automod import FILTERS, GQL_FILTERS
 from .audit import ACTIONS, LOCAL_ACTIONS, PANEL_ACTOR, snapshot, diff
 from .custom_commands import command_name, RESERVED, DEFAULT_PIN_TEXT
 from .events import choices, event_definition, prediction_template, poll_template, duration_seconds
@@ -268,6 +268,8 @@ class CommandService:
                 self.store.record_audit(actor_id=actor_id, actor_name=actor, source=source,
                     action=action, target="!" + name, status="failed",
                     details={**details, "Ошибка": str(exc)})
+            if name in GQL_FILTERS:
+                raise AutoModGQLError(f"!{name} — {exc}", hint=exc.hint) from exc
             if is_pin and source == "chat":
                 return []  # Pin diagnostics must not be broadcast to Twitch chat.
             raise

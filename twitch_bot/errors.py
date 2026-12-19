@@ -7,3 +7,7 @@ class UserError(Exception):
 
 class InputError(UserError):
     """Invalid privileged command input; never send its hint to Twitch chat."""
+
+
+class AutoModGQLError(UserError):
+    """Dashboard diagnostics for the operator, never a public chat reply."""

@@ -170,3 +170,21 @@ async def test_gql_denial_checks_same_identity_without_retry(gql, status, writin
     api.request.assert_awaited_once_with("GET", "/moderation/automod/settings",
                                         params={"broadcaster_id": "42", "moderator_id": "7"}, token="bot-token")
     assert gql.service.store.audit_entries()["entries"][0]["status"] == "failed"
+
+
+@pytest.mark.parametrize("command", COMMANDS)
+async def test_gql_error_logged_to_console_only(gql, command, caplog):
+    from twitchio import Message
+    from twitch_bot.bot import StreamBot
+
+    gql.responses.append(403)
+    gql.service.events.request = AsyncMock(side_effect=UserError("private"))
+    channel = SimpleNamespace(name="streamer", send=AsyncMock())
+    bot = SimpleNamespace(config=gql.service.events.config, service=gql.service)
+    author = SimpleNamespace(id="9", name="mod", is_mod=True)
+    message = Message(content=f"!{command} 1", author=author, channel=channel, tags={})
+    await StreamBot.event_message(bot, message)
+    channel.send.assert_not_awaited()
+    assert f"!{command}" in caplog.text and "HTTP 403" in caplog.text
+    assert "private" not in caplog.text and "bot-token" not in caplog.text
+    assert gql.service.store.audit_entries()["entries"][0]["status"] == "failed"
