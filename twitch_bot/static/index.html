@@ -1,23 +1,89 @@
 <!doctype html>
 <html lang="ru">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KbiibiiisiBot — Fluttershy edition</title><script src="/assets/site-theme.js"></script><link rel="stylesheet" href="/assets/style.css"><link rel="stylesheet" href="/assets/twilight.css"><script defer src="/assets/login-transition.js"></script><script defer src="/assets/app.js"></script><script defer src="/assets/library.js"></script><script defer src="/assets/chat.js"></script><link rel="stylesheet" href="/assets/notebook.css"><script defer src="/assets/notebook.js"></script><link rel="stylesheet" href="/assets/pet-affection.css"><script defer src="/assets/pet-affection.js"></script><script defer src="/assets/panel-extras.js"></script><script defer src="/assets/desktop-pony-engine.js"></script><script defer src="/assets/companion-motion.js"></script><script defer src="/assets/companion-audio.js"></script><script defer src="/assets/companion.js"></script><link rel="stylesheet" href="/assets/control-room.css"><link rel="stylesheet" href="/assets/panel-polish.css"><link rel="stylesheet" href="/assets/companion.css"><link rel="stylesheet" href="/assets/site-theme.css"><link rel="stylesheet" href="/assets/balloon-game.css"><script defer src="/assets/balloon-game.js"></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KbiibiiisiBot — Fluttershy edition</title><script src="/assets/site-theme.js"></script><link rel="stylesheet" href="/assets/style.css"><link rel="stylesheet" href="/assets/twilight.css"><script defer src="/assets/login-transition.js"></script><script defer src="/assets/app.js"></script><script defer src="/assets/library.js"></script><script defer src="/assets/chat.js"></script><link rel="stylesheet" href="/assets/notebook.css"><script defer src="/assets/notebook.js"></script><link rel="stylesheet" href="/assets/pet-affection.css"><script defer src="/assets/pet-affection.js"></script><script defer src="/assets/panel-extras.js"></script><script defer src="/assets/desktop-pony-engine.js"></script><script defer src="/assets/companion-motion.js"></script><script defer src="/assets/companion-audio.js"></script><script defer src="/assets/companion.js"></script><link rel="stylesheet" href="/assets/control-room.css"><link rel="stylesheet" href="/assets/companion.css"><link rel="stylesheet" href="/assets/site-theme.css"><link rel="stylesheet" href="/assets/balloon-game.css"><script defer src="/assets/balloon-game.js"></script>
+<link rel="icon" type="image/svg+xml" href="/assets/mark-1.svg">
+<link rel="stylesheet" href="/assets/panel-polish.css">
+<script defer src="/assets/terminal.js"></script>
+</head>
 <body>
-<section id="login" class="login"><form id="login-form" class="login-card"><div class="logo butterfly" aria-hidden="true"></div><span class="eyebrow">A LITTLE KINDNESS</span><h1>Тихая магия<br>твоего чата.</h1><p>Войди в панель управления Twitch-ботом.</p><label>Пароль панели<input id="password" type="password" autocomplete="current-password" required placeholder="Пароль из терминала или .env"></label><button class="primary">Войти в панель →</button><p id="login-error" role="alert"></p><small>Пароль отображается в терминале при запуске бота.</small></form><img class="login-companions" src="/assets/fluttershy-angel-login.png" alt="Флаттершай и кролик Энджел" width="736" height="286"></section>
+<canvas id="linework" aria-hidden="true"></canvas>
+<section id="login" class="login">
+  <header class="masthead">
+    <div class="brand" role="img" aria-label="KbiibiiisiBot">
+      <img class="brand-mark" src="/assets/mark-1.svg" width="34" height="34" alt="">
+      <span aria-hidden="true"><span class="brand-name">KbiibiiisiBot</span><span class="cursor">_</span></span>
+    </div>
+    <img class="login-companions" src="/assets/fluttershy-angel-login.png" alt="Флаттершай и кролик Энджел" width="736" height="286">
+  </header>
+  <form id="login-form" class="login-card">
+    <div class="prompt">~/login</div>
+    <h1><span id="login-heading">Вход в панель</span><span class="cursor" aria-hidden="true">_</span></h1>
+    <div class="login-fields">
+      <label><span aria-hidden="true">&gt;</span>
+        <input id="password" type="password" autocomplete="current-password" required aria-label="Пароль панели" placeholder="Пароль панели">
+      </label>
+      <button class="primary"><span id="login-action">Войти</span><span aria-hidden="true">→</span></button>
+    </div>
+    <p id="login-error" role="alert"></p>
+  </form>
+  <div class="login-note">
+    <span id="login-hint">Пароль указан в терминале при запуске бота.</span>
+    <a href="https://github.com/kbiibi/twitch-bot#readme" target="_blank" rel="noopener noreferrer">README ↗</a>
+  </div>
+</section>
 <div id="panel" hidden>
-<aside><a class="brand" href="#dashboard"><span>KbiibiiisiBot<small>a little magic for your stream</small></span></a><span class="eyebrow workspace-label">РАБОЧЕЕ ПРОСТРАНСТВО</span><div class="channel"><span class="avatar">#</span><div><strong id="channel-name">Канал</strong><small>Twitch channel</small></div><span class="live-dot"></span></div><span class="eyebrow nav-label">УПРАВЛЕНИЕ</span><details class="nav-group sidebar-group" data-nav-group="chatbot" open><summary class="nav-title"><span>♟ &nbsp; Chatbot</span><span class="nav-chevron" aria-hidden="true">⌃</span></summary><nav><a href="#dashboard" data-page="dashboard"><span>◫</span> Dashboard</a><a href="#commands" data-page="commands"><span>⌘</span> Chat commands <small id="nav-count">0</small></a><a href="#launcher" data-page="launcher"><span>▦</span> Command deck</a><a href="#moderation" data-page="moderation"><span>☷</span> Moderation log</a><a href="#library" data-page="library"><span>▤</span> Библиотека</a><a href="#chat" data-page="chat"><span>▸</span> Chat console</a></nav></details><details class="leisure-navigation sidebar-group" data-nav-group="personal" open><summary class="nav-title personal-title"><span>ЛИЧНЫЙ УГОЛОК</span><span class="nav-chevron" aria-hidden="true">⌃</span></summary><nav><a href="#notebook" data-page="notebook"><span>▤</span> Блокнот</a><a href="#balloon-game" data-page="balloon-game"><span aria-hidden="true">◈</span> Поймай нужный шарик</a></nav></details><div class="sidebar-bottom"><div class="private-badge">◈ &nbsp; Локальная панель</div><button id="logout" class="text-button">Выйти из аккаунта ↗</button></div></aside>
-<main><header><span>Workspace <span class="slash">/</span> Chatbot <span class="slash">/</span> <strong id="breadcrumb">Dashboard</strong></span><div class="header-end"><span class="live-dot"></span><span id="connection">Подключение…</span><span class="header-avatar" aria-label="Fluttershy">✦</span></div></header>
+  <header class="masthead">
+    <a class="brand" href="#dashboard" aria-label="KbiibiiisiBot · Обзор">
+      <img class="brand-mark" src="/assets/mark-1.svg" width="34" height="34" alt="">
+      <span aria-hidden="true"><span class="brand-name">KbiibiiisiBot</span><span class="cursor">_</span></span>
+    </a>
+    <button id="sections-toggle" class="secondary" aria-controls="sections" aria-expanded="false">Меню</button>
+    <div class="account">
+      <span id="connection">Подключение…</span>
+      <a id="channel-link" target="_blank" rel="noopener noreferrer"><span id="channel-name">Канал</span> ↗</a>
+      <button id="logout" class="text-button">Выйти</button>
+    </div>
+  </header>
+  <aside id="sections" aria-label="Разделы панели">
+    <details class="nav-group sidebar-group" data-nav-group="chatbot" open>
+      <summary class="nav-title"><span>управление</span><span class="nav-chevron" aria-hidden="true">⌃</span></summary>
+      <nav aria-label="Управление">
+        <a href="#dashboard" data-page="dashboard">Обзор</a>
+        <a href="#commands" data-page="commands">Команды чата <small id="nav-count">0</small></a>
+        <a href="#launcher" data-page="launcher">Запуск команд</a>
+        <a href="#moderation" data-page="moderation">Журнал модерации</a>
+        <a href="#library" data-page="library">Библиотека</a>
+        <a href="#chat" data-page="chat">Чат канала</a>
+      </nav>
+    </details>
+    <details class="leisure-navigation sidebar-group" data-nav-group="personal" open>
+      <summary class="nav-title"><span>личное</span><span class="nav-chevron" aria-hidden="true">⌃</span></summary>
+      <nav aria-label="Личное">
+        <a href="#notebook" data-page="notebook">Блокнот</a>
+        <a href="#balloon-game" data-page="balloon-game">Поймай шарик</a>
+      </nav>
+    </details>
+  </aside>
+  <main>
 <section id="dashboard" class="page">
-<div class="page-heading"><div><span class="eyebrow">ДОБРО ПОЖАЛОВАТЬ В ПОНИВИЛЛЬ</span><h1>Dashboard<span class="accent">.</span></h1><p>Всё, что нужно для управления твоим ботом.</p></div></div>
+<div class="page-heading"><div><span class="prompt">~/dashboard</span><h1>Обзор<span class="cursor" aria-hidden="true">_</span></h1><p>Управление командами и чатом Twitch.</p></div></div>
 <div class="dashboard-hero-shell"><div class="hero"><div class="hero-copy"><span class="eyebrow">Заботливые и добрые помощники в чате</span><h2 id="hero-title">Флаттершай &amp; Штрих заботятся о чатике.</h2><p id="hero-description">Немного доброты, щепотка магии — и всё для уютного стрима.</p><div class="hero-status"><span class="live-dot"></span><span id="bot-label">Включён</span></div></div><button type="button" class="fluttershy-pet" aria-label="Погладить Флаттершай" title="Погладь Флаттершай курсором или нажми"><img class="sleeping-fluttershy" src="/assets/fluttershy-sleeping-cutout.png" alt="Спящая Флаттершай" width="330" height="110"><span class="pet-caption" aria-hidden="true">Флаттершай довольна ♡</span></button><span id="pet-feedback" class="sr-only" role="status" aria-live="polite"></span><div class="twilight-orbit" aria-hidden="true"><span>✦</span></div><span class="hero-sparkle sparkle-one" aria-hidden="true">✧</span><span class="hero-sparkle sparkle-two" aria-hidden="true">✦</span><span class="hero-signature" aria-hidden="true">friendship is magic ✦</span></div>
 </div>
 <div class="stats"><article><small>Всего команд</small><strong id="total">0</strong><p>Встроенные и свои</p></article><article><small>Активные команды</small><strong id="active">0</strong><p>Готовы к использованию</p></article><article><small>Свои команды</small><strong id="custom-total">0</strong><p>Созданы для твоего канала</p></article></div>
 <div class="section-heading"><h2>Управление ботом</h2><span class="muted">Изменения сохраняются автоматически</span></div>
 <div class="control-card"><div class="control-icon">⏻</div><div><h3>Работа бота</h3><p>Приостанови обработку команд, сохранив подключение к Twitch.</p></div><label class="switch"><input id="bot-toggle" type="checkbox" aria-label="Включить бота"><span></span></label></div>
-<div class="quick-links"><a class="quick-link" href="#launcher"><span aria-hidden="true">▦</span><strong>Command deck</strong><p>Запуск команд одним нажатием.</p></a><a class="quick-link" href="#commands"><span aria-hidden="true">⌘</span><strong>Chat commands</strong><p>Встроенные команды и свои ответы.</p></a><a class="quick-link" href="#moderation"><span aria-hidden="true">▤</span><strong>Журнал модерации</strong><p>История действий и изменений канала.</p></a><a class="quick-link" href="#chat"><span aria-hidden="true">▸</span><strong>Chat console</strong><p>Текущий чат и отправка сообщений.</p></a><a class="quick-link" href="#library"><span aria-hidden="true">▥</span><strong>Библиотека</strong><p>Чтение о модерации и мире MLP.</p></a><a class="quick-link" href="#notebook"><span aria-hidden="true">✎</span><strong>Личный блокнот</strong><p>Заметки, страницы и важные ссылки.</p></a></div>
-<div class="bottom-grid"><article class="info-card"><span class="eyebrow">НЕМНОГО МАГИИ ДЛЯ ЧАТА</span><h2>Настрой чат под себя</h2><p>Управляй каждой командой отдельно или добавь свою — всё в одном месте.</p><a href="#commands" class="secondary">Открыть Chat commands ↗</a></article><article class="info-card quiet"><span class="eyebrow">ПОЛЕЗНО ЗНАТЬ</span><h3>Настройки останутся с тобой</h3><p>Состояние бота, переключатели и свои команды сохраняются в базе данных даже после перезапуска.</p><div class="note">◈ &nbsp; Команды доступны стримеру и модераторам.</div></article></div>
+<h2 class="directory-title">Быстрый доступ</h2>
+<div class="quick-links">
+  <a class="quick-link" href="#commands"><strong>Команды чата</strong><p>Настройка ответов и прав доступа</p></a>
+  <a class="quick-link" href="#launcher"><strong>Запуск команд</strong><p>Отправка команды одним нажатием</p></a>
+  <a class="quick-link" href="#moderation"><strong>Журнал модерации</strong><p>История действий на канале</p></a>
+  <a class="quick-link" href="#chat"><strong>Чат канала</strong><p>Сообщения зрителей и ответы бота</p></a>
+  <a class="quick-link" href="#library"><strong>Библиотека</strong><p>Книги о модерации и мире MLP</p></a>
+  <a class="quick-link" href="#notebook"><strong>Блокнот</strong><p>Записи и важные ссылки</p></a>
+</div>
 </section>
 <section id="commands" class="page" hidden>
-<div class="page-heading scenic-heading commands-heading"><div><span class="eyebrow">НАСТРОЙКИ ЧАТА</span><h1>Chat commands<span class="accent">.</span></h1><p>Твои команды. Твой стиль общения с чатом.</p></div><button id="open-create" class="primary">＋ Создать команду</button></div>
+<div class="page-heading scenic-heading commands-heading"><div><span class="prompt">~/commands</span><h1>Команды чата<span class="cursor" aria-hidden="true">_</span></h1><p>Редактируй ответы и настраивай доступ к командам.</p></div><button id="open-create" class="primary">＋ Создать команду</button></div>
 <div class="commands-toolbar"><div class="tabs" role="tablist"><button class="selected" data-filter="recent" role="tab" aria-selected="true">Последние</button><button data-filter="all" role="tab" aria-selected="false">Все команды</button><button data-filter="builtin" role="tab">Встроенные</button><button data-filter="custom" role="tab">Свои команды</button></div><input id="search" type="search" placeholder="⌕  Найти команду" aria-label="Поиск команд"></div>
 <div class="mass-actions"><span id="commands-summary" class="muted">Последние добавленные и обновлённые команды</span><div><button id="enable-builtins" class="text-button">Включить все</button><button id="disable-builtins" class="text-button">Выключить все</button></div></div>
 <div class="table-wrap"><table><thead><tr><th><span class="sr-only">Включена</span></th><th>Команда</th><th>Ответ / действие</th><th>Тип</th><th><span class="sr-only">Действия</span></th></tr></thead><tbody id="command-rows"></tbody></table><div id="empty" hidden>Здесь появятся последние добавленные и обновлённые команды. Остальные доступны во вкладке «Все команды».</div></div>
@@ -25,14 +91,14 @@
 <article class="info-card execution"><h3>Выполнить действие</h3><p>Управляй каналом из панели: введи команду с аргументами. Результат появится здесь, без отдельного сообщения в чат.</p><form id="execute-form"><input id="execute-command" required maxlength="2000" placeholder="Например: !t Новый стрим"><button class="secondary">Выполнить →</button></form><output id="execute-result" aria-live="polite"></output></article>
 </section>
 <section id="launcher" class="page" hidden>
-<div class="page-heading"><div><span class="eyebrow">КОМАНДЫ ПОД РУКОЙ</span><h1>Command deck<span class="accent">.</span></h1><p>Один клик — и команда работает. Ответ отправляется в Twitch от бота.</p></div><a href="#commands" class="secondary">Настроить команды ↗</a></div>
+<div class="page-heading"><div><span class="prompt">~/launcher</span><h1>Запуск команд<span class="cursor" aria-hidden="true">_</span></h1><p>Один клик — и команда работает. Ответ отправляется в Twitch от бота.</p></div><a href="#commands" class="secondary">Настроить команды ↗</a></div>
 <div class="deck-toolbar"><label class="deck-search"><span class="sr-only">Найти команду для запуска</span><input id="deck-search" type="search" placeholder="Найти команду…"></label><label><span class="sr-only">Тип команд</span><select id="deck-kind"><option value="custom">Свои команды</option><option value="all">Все команды</option><option value="builtin">Встроенные</option></select></label><span id="deck-count" class="muted"></span></div>
 <p id="deck-connection" class="deck-status" role="status"></p>
 <div id="command-deck" class="command-deck" aria-label="Запуск команд"></div>
 <div id="deck-empty" class="deck-empty" hidden><span aria-hidden="true">⌘</span><h2>Место для твоих команд</h2><p>Создай свою команду или выбери «Все команды», чтобы запустить встроенную.</p><a href="#commands" class="secondary">Открыть редактор команд</a></div>
 </section>
 <section id="moderation" class="page" hidden>
-<div class="page-heading scenic-heading moderation-heading"><div><span class="eyebrow">ПОРЯДОК В НАШЕМ УГОЛКЕ</span><h1>Журнал модерации<span class="accent">.</span></h1><p>Действия модераторов в чате, команды бота и изменения на сайте.</p></div><button id="audit-refresh" class="secondary">↻ Обновить</button></div>
+<div class="page-heading scenic-heading moderation-heading"><div><span class="prompt">~/moderation</span><h1>Журнал модерации<span class="cursor" aria-hidden="true">_</span></h1><p>Действия модераторов в чате, команды бота и изменения на сайте.</p></div><button id="audit-refresh" class="secondary">↻ Обновить</button></div>
 <p id="unban-status" class="muted" role="status"></p>
 <form id="audit-filters" class="audit-filters">
 <label class="audit-search">Поиск<input id="audit-search" type="search" maxlength="200" placeholder="Ник, команда, текст или действие"></label>
@@ -48,7 +114,7 @@
 </section>
 <section id="library" class="page" hidden>
 <div id="library-catalogue">
-<div class="page-heading scenic-heading library-heading"><div><span class="eyebrow">ОДНА ГЛАВА — ЕЩЁ ОДНО ОТКРЫТИЕ</span><h1>Библиотека<span class="accent">.</span></h1><p>Спокойное место для чтения о модерации и мире MLP.</p></div></div>
+<div class="page-heading scenic-heading library-heading"><div><span class="prompt">~/library</span><h1>Библиотека<span class="cursor" aria-hidden="true">_</span></h1><p>Спокойное место для чтения о модерации и мире MLP.</p></div></div>
 <div class="library-intro"><span id="library-total">Загрузка книг…</span><p>Расширенные пересказы и разборы: события, мотивы и выбор героев в пределах каждой истории. Книги содержат спойлеры.</p></div>
 <div class="library-toolbar"><input id="library-search" type="search" placeholder="Найти книгу, героя или историю" aria-label="Поиск книг"><select id="library-category" aria-label="Раздел библиотеки"><option value="">Все книги</option><option value="moderation">Модерация</option><option value="mlp">Истории MLP</option></select><select id="library-era" aria-label="Сезон или тема"><option value="">Все сезоны и темы</option></select></div>
 <p id="library-error" role="alert" hidden></p><p class="library-reading-time">Расчёт времени: 160 слов в минуту. Темп чтения может отличаться.</p><p id="library-count" class="muted" aria-live="polite"></p>
@@ -61,7 +127,7 @@
 </article>
 </section>
 <section id="chat" class="page" hidden>
-<div class="page-heading"><div><span class="eyebrow">ЖИВОЙ ЧАТ КАНАЛА</span><h1>Chat console<span class="accent">.</span></h1><p>Общайся со зрителями прямо из панели.</p></div><span id="chat-channel" class="tag">#канал</span></div>
+<div class="page-heading"><div><span class="prompt">~/chat</span><h1>Чат канала<span class="cursor" aria-hidden="true">_</span></h1><p>Общайся со зрителями прямо из панели.</p></div><span id="chat-channel" class="tag">#канал</span></div>
 <div class="chat-console">
 <div class="chat-console-bar"><span id="chat-status" role="status">Подключение…</span><div><label class="chat-autoscroll"><input id="chat-autoscroll" type="checkbox" checked> Автопрокрутка</label><button id="chat-clear" type="button" class="text-button">Очистить экран</button></div></div>
 <div id="chat-lines" class="chat-lines" role="log" aria-label="Текущий чат Twitch" aria-live="polite" aria-relevant="additions text"><p id="chat-empty">Здесь появятся сообщения после подключения бота.</p></div>
@@ -79,9 +145,9 @@
 
 
 
-<section id="notebook" class="page" hidden><div class="page-heading"><div><span class="eyebrow">ЛИЧНЫЙ УГОЛОК</span><h1>Блокнот<span class="accent">.</span></h1><p>Важные записи и ссылки. Сохраняются в этом браузере; между устройствами не синхронизируются.</p></div></div><div class="notebook"><div class="note-bar"><div id="note-tabs" aria-label="Страницы блокнота"></div><button id="note-add" class="secondary">＋ Страница</button></div><div class="note-body"><input id="note-title" aria-label="Название страницы" maxlength="100"><textarea id="note-text" aria-label="Текст страницы" placeholder="Запиши важное или вставь ссылку…"></textarea><div class="note-footer"><span id="note-status" role="status">Автоматическое сохранение в этом браузере</span><button id="note-delete" class="text-button">Удалить страницу</button></div><div id="note-links" aria-label="Ссылки из заметки"></div></div></div></section>
+<section id="notebook" class="page" hidden><div class="page-heading"><div><span class="prompt">~/notebook</span><h1>Блокнот<span class="cursor" aria-hidden="true">_</span></h1><p>Записи и ссылки хранятся только в этом браузере.</p></div></div><div class="notebook"><div class="note-bar"><div id="note-tabs" aria-label="Страницы блокнота"></div><button id="note-add" class="secondary">＋ Страница</button></div><div class="note-body"><input id="note-title" aria-label="Название страницы" maxlength="100"><textarea id="note-text" aria-label="Текст страницы" placeholder="Запиши важное или вставь ссылку…"></textarea><div class="note-footer"><span id="note-status" role="status">Автоматическое сохранение в этом браузере</span><button id="note-delete" class="text-button">Удалить страницу</button></div><div id="note-links" aria-label="Ссылки из заметки"></div></div></div></section>
 <section id="balloon-game" class="page" data-game-state="idle" hidden>
-  <div class="page-heading"><div><span class="eyebrow">МИНУТКА ДЛЯ СЕБЯ</span><h1>Поймай нужный шарик<span class="accent">.</span></h1><p>Найди шарик по цвету и значку. Посмотрим, как быстро получится его поймать.</p></div></div>
+  <div class="page-heading"><div><span class="prompt">~/balloon-game</span><h1>Поймай нужный шарик<span class="cursor" aria-hidden="true">_</span></h1><p>Найди шарик по цвету и значку. Посмотрим, как быстро получится его поймать.</p></div></div>
   <div class="balloon-game-shell">
     <div class="balloon-game-hud">
       <div class="balloon-target-card"><span class="balloon-stat-label">Твоя цель</span><div id="balloon-target">Появится после старта</div></div>

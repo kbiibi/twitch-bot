@@ -39,18 +39,42 @@ async function api(path, method="GET", data) {
   return response.json();
 }
 let currentPage=null,pageTransition=null,navigationVersion=0;
+function showSections(expanded) {
+  $("#sections-toggle").setAttribute("aria-expanded",String(expanded));
+  $("#sections").classList.toggle("expanded",expanded);
+  if (!expanded && matchMedia("(max-width: 800px)").matches) {
+    const active=$("#sections .active");
+    if(active)active.scrollIntoView({block:"nearest",inline:"center"});
+  }
+}
+$("#sections-toggle").onclick=()=>showSections(!$("#sections").classList.contains("expanded"));
+$("#sections").addEventListener("click",event=>{
+  if(event.target.closest("a.active"))showSections(false);
+});
+$("#panel").addEventListener("keydown",event=>{
+  if(event.key==="Escape" && $("#sections").classList.contains("expanded")){
+    showSections(false);
+    $("#sections-toggle").focus();
+  }
+});
 function navigate() {
   const page=location.hash==="#balloon-game"?"balloon-game":location.hash==="#notebook"?"notebook":location.hash==="#chat"?"chat":location.hash.startsWith("#library")?"library":location.hash==="#moderation"?"moderation":location.hash==="#commands"?"commands":location.hash==="#launcher"?"launcher":"dashboard";
   const version=++navigationVersion;
   const change=()=>{
     if(version!==navigationVersion)return;
-  for(const id of ["dashboard","commands","launcher","moderation","library","chat","notebook","balloon-game"]) $("#"+id).hidden=page!==id;
-  $("#breadcrumb").textContent={"balloon-game":"Поймай нужный шарик",notebook:"Блокнот",dashboard:"Dashboard",commands:"Chat commands",launcher:"Command deck",moderation:"Moderation log",library:"Библиотека",chat:"Chat console"}[page];
-  if(page==="moderation") loadAudit();
-  if(page==="library") window.openLibrary?.();
-  if(page==="chat") window.openChat?.();
-  if(page==="notebook") window.openNotebook?.();
-  document.querySelectorAll("nav a").forEach(a=>a.classList.toggle("active",a.dataset.page===page));
+    for(const id of ["dashboard","commands","launcher","moderation","library","chat","notebook","balloon-game"]) $("#"+id).hidden=page!==id;
+    if(page==="moderation") loadAudit();
+    if(page==="library") window.openLibrary?.();
+    if(page==="chat") window.openChat?.();
+    if(page==="notebook") window.openNotebook?.();
+    for(const link of document.querySelectorAll("nav a[data-page]")){
+      const active=link.dataset.page===page;
+      link.classList.toggle("active",active);
+      if(active)link.setAttribute("aria-current","page");
+      else link.removeAttribute("aria-current");
+    }
+    showSections(false);
+    window.scrollTo(0,0);
   };
   pageTransition?.skipTransition();
   if(currentPage!==null&&currentPage!==page&&document.startViewTransition&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
@@ -69,6 +93,8 @@ function cell(text, className) { const td=document.createElement("td"); td.textC
 function render() {
   if(auditChannel!==state.channel){auditChannel=state.channel;auditRequest++;auditRows=[];auditNext=null;auditMoreLoaded=false;$("#audit-rows").replaceChildren();$("#audit-count").textContent="Журнал канала #"+state.channel;}
   $("#channel-name").textContent=state.channel;
+  $("#channel-link").href="https://www.twitch.tv/"+encodeURIComponent(state.channel);
+  $("#connection").classList.toggle("connected",state.connected);
   $("#connection").textContent=state.connected?"Twitch подключён":"Twitch не подключён";
   $("#bot-toggle").checked=state.enabled;
   $("#bot-label").textContent=state.enabled?"Включён":"На паузе";

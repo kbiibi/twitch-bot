@@ -1,11 +1,9 @@
 /* The canvas stays dark; character colors are limited to accents and illustrations. */
-:root{--theme-accent:#d5bdcf;--theme-rgb:213,189,207;--theme-muted:#b4a8b1;--theme-gold:#d6c895}
+:root{--theme-accent:#80a4ad;--theme-rgb:128,164,173;--theme-muted:#80a4ad;--theme-gold:#f2f0ea}
 :root[data-site-theme="twilight"]{--theme-accent:#c1a3ea;--theme-rgb:193,163,234;--theme-muted:#afa3c0;--theme-gold:#df9dc7;--accent:#c1a3ea}
-:root[data-site-theme="fluttershy"]{--accent:#d5bdcf}
-:root[data-site-theme="twilight"] body{background:radial-gradient(ellipse at 100% 0,rgba(var(--theme-rgb),.055),transparent 48%),var(--bg)}
-:root[data-site-theme="fluttershy"] body{background:radial-gradient(ellipse at 100% 0,rgba(var(--theme-rgb),.035),transparent 48%),var(--bg)}
+:root[data-site-theme="fluttershy"]{--accent:var(--theme-accent)}
 html[data-site-theme] .accent,html[data-site-theme] .hero-signature{color:var(--theme-accent)}
-html[data-site-theme] nav a.active{box-shadow:inset 2px 0 var(--theme-accent);background:rgba(var(--theme-rgb),.12)}
+html[data-site-theme] .reader-toc nav a.active{box-shadow:inset 2px 0 var(--theme-accent);background:rgba(var(--theme-rgb),.12)}
 html[data-site-theme] .header-avatar,html[data-site-theme] .control-icon{color:var(--theme-accent);background:rgba(var(--theme-rgb),.12)}
 html[data-site-theme] .hero{border-color:rgba(var(--theme-rgb),.23)}
 html[data-site-theme] .hero::before{background:linear-gradient(transparent,rgba(var(--theme-rgb),.5),transparent)}
@@ -48,8 +46,6 @@ html:is([data-site-theme="twilight"],[data-site-theme="starlight"]) .login-trans
 @media(max-width:480px){#theme-switcher{margin-right:max(12px,env(safe-area-inset-right));width:208px}#theme-toggle{min-height:38px}html[data-site-theme] footer{padding-bottom:20px}html:is([data-site-theme="twilight"],[data-site-theme="starlight"]) .login{gap:20px;padding-bottom:70px}html:is([data-site-theme="twilight"],[data-site-theme="starlight"]) .login-companions{max-height:32vh;width:min(60vw,260px)}}
 @media(prefers-reduced-motion:reduce){#theme-options{animation:none}#theme-toggle .theme-chevron{transition:none}}
 
-html[data-site-theme] .logo.butterfly{background:var(--theme-accent)}
-html[data-site-theme="fluttershy"] .logo.butterfly{clip-path:polygon(50% 38%,25% 8%,0 15%,4% 52%,34% 65%,7% 83%,25% 100%,50% 72%,75% 100%,93% 83%,66% 65%,96% 52%,100% 15%,75% 8%)}
 /* Short landscape windows still need both choices reachable. */
 #theme-options{max-height:calc(100vh - 60px - env(safe-area-inset-bottom));max-height:calc(100dvh - 60px - env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
 

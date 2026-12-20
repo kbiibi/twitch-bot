@@ -170,8 +170,8 @@
   function free(point,obstacles=obstacleRects()){
     const {w,h}=dimensions();return point.x>=4&&point.y>=4&&point.x+w<=innerWidth-4&&point.y+h<=innerHeight-4&&!obstacles.some(r=>point.x<r.right+5&&point.x+w>r.left-5&&point.y<r.bottom+5&&point.y+h>r.top-5);
   }
-  function surfaces(){
-    const {w,h}=dimensions(),result=[],obstacles=obstacleRects();
+  function surfaces(obstacles=obstacleRects()){
+    const {w,h}=dimensions(),result=[];
     for(const element of panel.querySelectorAll('.hero,.stats article,.control-card,.info-card,.table-wrap,.notebook,.reader-paper,.chat-console,.command-tile')){
       if(!element.getClientRects().length)continue;
       const r=element.getBoundingClientRect();if(r.width<w+24)continue;
@@ -213,12 +213,24 @@
       for(const next of ['sit','sleep']){const fallback=clearViewportPoint(next);if(fallback){travel(fallback,{manual:true,onArrival(){rest(next);}});break;}}
     },850);
   }
+  function walkingTargets(from,points,obstacles){
+    return points.filter(point=>{
+      if(Math.abs(point.y-from.y)>5||Math.abs(point.x-from.x)<=40)return false;
+      for(let px=Math.min(from.x,point.x);px<=Math.max(from.x,point.x);px+=12){
+        if(!free({x:px,y:point.y},obstacles))return false;
+      }
+      return true;
+    });
+  }
   function walkingDestination(){
-    const points=surfaces().filter(point=>Math.abs(point.y-y)<=5&&Math.abs(point.x-x)>40);
-    if(!points.length)return null;
-    const point=points[Math.floor(Math.random()*points.length)],obstacles=obstacleRects();
-    for(let px=Math.min(x,point.x);px<=Math.max(x,point.x);px+=12)if(!free({x:px,y:point.y},obstacles))return null;
-    return point;
+    const obstacles=obstacleRects(),points=walkingTargets({x,y},surfaces(obstacles),obstacles);
+    return points[Math.floor(Math.random()*points.length)]??null;
+  }
+  function startingPosition(){
+    // The margins beside a centred panel may fit the sprite but leave no room to walk.
+    const obstacles=obstacleRects(),points=surfaces(obstacles);
+    points.sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y));
+    return points.find(point=>walkingTargets(point,points,obstacles).length)??points[0];
   }
   function schedule(delay=6500){
     clearTimeout(roamTimer);roamTimer=0;
@@ -542,7 +554,7 @@
   }
   function activate(){
     load();stop();active=true;widget.hidden=false;restPose=Math.random()<.5?'stand':'sit';setPose(restPose);place(x,y);
-    const point=destination(true);if(point)place(point.x,point.y);
+    const point=startingPosition();if(point)place(point.x,point.y);
     reflect();save();announce(characterName()+' появилась. Перетащи её или открой действия через ⋯.');
     if(typeof toast==='function')toast(characterName()+' теперь с тобой ♡');schedule(6500);
   }

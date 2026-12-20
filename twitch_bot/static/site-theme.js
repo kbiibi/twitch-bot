@@ -28,24 +28,46 @@
     if(alt!==undefined)node.alt=alt;
     if(width){node.width=width;node.height=height;}
   }
+  const motion=matchMedia('(prefers-reduced-motion: reduce)');
+  let titleTimer;
+  function setTitle(){
+    document.title='KbiibiiisiBot — '+themes[current].edition+' edition';
+  }
+  function animateTitle(){
+    clearInterval(titleTimer);
+    titleTimer=null;
+    if(!document.hidden || motion.matches){
+      setTitle();
+      return;
+    }
+    const symbols='&?~"№%^*@#$';
+    function scramble(){
+      const length=3+Math.floor(Math.random()*3);
+      document.title=Array.from({length},()=>symbols[Math.floor(Math.random()*symbols.length)]).join('');
+    }
+    scramble();
+    // Allow the browser to throttle this decorative effect on hidden tabs.
+    titleTimer=setInterval(scramble,250);
+  }
+  document.addEventListener('visibilitychange',animateTitle);
+  motion.addEventListener('change',animateTitle);
+  animateTitle();
+
   function render(options={}){
     if(typeof options.enabled==='boolean')enabled=options.enabled;
     const theme=themes[current];
-    document.title='KbiibiiisiBot — '+theme.edition+' edition';
-    text('#login .eyebrow',theme.eyebrow);
+    if(!titleTimer)setTitle();
     text('#hero-title',enabled?theme.title:theme.rest);
     text('#hero-description',enabled?theme.description:'Чат-команды на паузе. Включи бота, когда будешь готов вернуться к стриму.');
     text('.pet-caption',theme.name+' довольна ♡');
     text('footer>span:first-child','♡   '+theme.eyebrow);
     text('footer>span:last-child',theme.footer);
     text('#theme-current',theme.name);
-    text('.header-avatar',current==='twilight'?'✦':'♡');
     picture('.login-companions',theme.login,theme.loginAlt,theme.loginWidth,theme.loginHeight);
     picture('.sleeping-fluttershy',theme.hero,theme.heroAlt,theme.heroWidth,theme.heroHeight);
     picture('#login-transition img',theme.stamp,'',theme.stampWidth??101,theme.stampHeight??57);
     const hero=document.querySelector('.fluttershy-pet');
     if(hero){hero.setAttribute('aria-label','Погладить '+theme.name);hero.title='Погладь '+theme.name+' курсором или нажми три раза, чтобы появился питомец';hero.dataset.character=current;}
-    document.querySelector('.header-avatar')?.setAttribute('aria-label',theme.edition);
     for(const button of document.querySelectorAll('[data-site-theme-choice]'))button.setAttribute('aria-pressed',String(button.dataset.siteThemeChoice===current));
   }
   function apply(value,{persist=true}={}){
