@@ -10,6 +10,15 @@
     if (document.hidden || motion.matches) return;
     const page = panel.querySelector('.page:not([hidden])');
     overlay.querySelector('.startup-path').textContent = '~/' + page.id;
+    const artwork = document.documentElement.dataset.siteTheme === 'starlight' ? new Image(560, 516) : null;
+    if (artwork) {
+      artwork.className = 'startup-art';
+      artwork.alt = '';
+      artwork.src = '/assets/starlight-popcorn.gif';
+      overlay.querySelector('.startup-prompt').prepend(artwork);
+    }
+    const duration = artwork ? 1500 : 900;
+    document.body.style.setProperty('--startup-duration', duration + 'ms');
     const previousInert = panel.inert;
     panel.inert = true;
     document.body.classList.add('is-entering');
@@ -23,6 +32,8 @@
         listeners.abort();
         finishCurrent = null;
         overlay.hidden = true;
+        artwork?.remove();
+        document.body.style.removeProperty('--startup-duration');
         document.body.classList.remove('is-entering');
         panel.inert = previousInert;
         const heading = page.querySelector('h1');
@@ -33,7 +44,7 @@
         resolve();
       }
       // Restore controls even if an extension disables CSS animations.
-      const fallback = setTimeout(finish, 1000);
+      const fallback = setTimeout(finish, duration + 100);
       finishCurrent = finish;
       overlay.addEventListener('animationend', event => {
         if (event.target === overlay) finish();

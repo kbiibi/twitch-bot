@@ -36,6 +36,8 @@ async def extras_page(tmp_path):
 
 async def test_sidebar_animates_and_remembers_closed_state(extras_page):
     page=extras_page
+    await page.set_viewport_size({'width': 1024, 'height': 640})
+    sidebar=page.locator('#sections')
     group=page.locator('[data-nav-group="chatbot"]')
     nav=group.locator('nav')
     height=await nav.evaluate('node=>node.getBoundingClientRect().height')
@@ -45,18 +47,41 @@ async def test_sidebar_animates_and_remembers_closed_state(extras_page):
         summary.click();
         const animation=summary.parentElement.querySelector('nav').getAnimations()[0];
         animation.pause();animation.currentTime=90;
+        const rotation=summary.querySelector('.nav-chevron').getAnimations()[0];
+        rotation.pause();rotation.currentTime=40;
     }""")
     during=await nav.evaluate('node=>node.getBoundingClientRect().height')
     assert 0<during<height
+    assert await sidebar.evaluate('el => el.scrollWidth === el.clientWidth')
+    await group.locator('.nav-chevron').evaluate('el=>el.getAnimations()[0].finish()')
     await nav.evaluate('node=>node.getAnimations()[0].finish()')
     await page.wait_for_function("()=>!document.querySelector('[data-nav-group=chatbot]').open")
     assert not await group.evaluate('node=>node.open')
+    assert await sidebar.evaluate('el => el.offsetHeight === el.clientHeight')
     await page.emulate_media(reduced_motion='reduce')
     await page.reload()
     await page.locator('#panel').wait_for(state='visible')
     assert not await group.evaluate('node=>node.open')
     await group.locator('summary').click()
     assert await nav.is_visible()
+
+
+async def test_sidebar_scrolls_vertically_on_short_screens_and_swipes_on_mobile(extras_page):
+    page=extras_page
+    sidebar=page.locator('#sections')
+    await page.set_viewport_size({'width': 1440, 'height': 360})
+    assert await sidebar.evaluate('''el => {
+        el.scrollTop = 100;
+        return el.scrollTop > 0 && el.scrollWidth === el.clientWidth;
+    }''')
+    await page.set_viewport_size({'width': 390, 'height': 844})
+    assert await sidebar.evaluate('''el => {
+        el.scrollLeft = 100;
+        const style = getComputedStyle(el);
+        return style.overflowX === 'auto' && style.scrollbarWidth === 'none' && el.scrollLeft > 0;
+    }''')
+    await page.locator('#sections-toggle').click()
+    assert await sidebar.evaluate('el => el.scrollWidth === el.clientWidth')
 
 
 async def test_quick_notebook_selection_preserves_latest_choice_and_content(extras_page):

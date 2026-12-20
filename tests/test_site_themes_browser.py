@@ -131,7 +131,7 @@ async def test_theme_cutouts_have_transparency_and_twilight_stamp_retains_its_fr
     import struct
     page=extras_page
     for name in ('twilight-login-cutout.png','twilight-rest-cutout.png',
-                 'starlight-login-cutout.png','starlight-rest-cutout.png'):
+                 'starlight-sleep.webp','starlight-popcorn.gif','starlight-rest-cutout.png'):
         alpha=await page.evaluate('''async name=>{
             const image=new Image();image.src='/assets/'+name;await image.decode();
             const canvas=document.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
@@ -211,7 +211,7 @@ async def test_starlight_login_art_transition_and_dashboard(extras_page):
     login = page.locator('.login-companions')
     await login.wait_for(state='visible')
     await login.evaluate('im => im.decode()')
-    assert await login.get_attribute('src') == '/assets/starlight-login-cutout.png'
+    assert await login.get_attribute('src') == '/assets/starlight-sleep.webp'
     assert await page.locator('#login .masthead .login-companions').count() == 0
     for width, height in [(1440, 920), (320, 568)]:
         await page.set_viewport_size({'width': width, 'height': height})
@@ -227,8 +227,20 @@ async def test_starlight_login_art_transition_and_dashboard(extras_page):
     overlay = page.locator('#login-transition')
     await overlay.wait_for(state='visible')
     assert await overlay.locator('.startup-path').inner_text() == '~/dashboard'
-    assert await overlay.locator('img').count() == 0
-    await overlay.wait_for(state='hidden', timeout=2000)
+    artwork = overlay.locator('.startup-art')
+    assert await artwork.get_attribute('src') == '/assets/starlight-popcorn.gif'
+    await artwork.evaluate('im => im.decode()')
+    art_box = await artwork.bounding_box()
+    path_box = await overlay.locator('.startup-path').bounding_box()
+    assert abs(art_box['x'] + art_box['width'] / 2 - width / 2) < 1
+    assert 0 <= art_box['y'] < art_box['y'] + art_box['height'] < path_box['y']
+    await overlay.wait_for(state='hidden', timeout=2500)
+    assert await artwork.count() == 0
+    await page.reload(wait_until='domcontentloaded')
+    await artwork.wait_for(state='visible')
+    await page.keyboard.press('Escape')
+    assert await artwork.count() == 0
+    await page.emulate_media(reduced_motion='reduce')
     assert not await page.locator('#panel').evaluate('panel => panel.inert')
     hero = page.locator('.sleeping-fluttershy')
     await hero.evaluate('im => im.decode()')

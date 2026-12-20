@@ -110,10 +110,14 @@ html[data-site-theme] #login {
 /* Reveal the selected route over the same canvas used on the login screen. */
 .login-transition {
   position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center;
-  animation: startup 900ms ease both;
+  animation: startup var(--startup-duration) ease both;
 }
 .startup-prompt {
   width: min(230px,75vw); font: 500 18px/1.5 var(--mono); text-align: center;
+}
+.startup-art {
+  display: block; width: min(224px, 60vw, 46svh); height: auto;
+  margin: 0 auto clamp(12px, 3svh, 24px);
 }
 .startup-path::before { content: "> "; color: var(--accent); }
 .startup-track {
@@ -122,14 +126,14 @@ html[data-site-theme] #login {
 }
 .startup-track::before {
   display: block; content: ""; height: 100%; background: var(--accent);
-  transform-origin: left; animation: startup-line 540ms 60ms ease-out both;
+  transform-origin: left; animation: startup-line calc(var(--startup-duration) * .6) 60ms ease-out both;
 }
 .is-entering :is(#panel, #theme-switcher, #pixel-companion) {
-  animation: reveal-panel 900ms ease both;
+  animation: reveal-panel var(--startup-duration) ease both;
 }
 @keyframes startup {
   0%, 90%, 100% { opacity: 0; }
-  15%, 68% { opacity: 1; }
+  10%, 75% { opacity: 1; }
 }
 @keyframes startup-line { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes reveal-panel { 0%, 73% { opacity: 0; } 100% { opacity: 1; } }
@@ -157,7 +161,8 @@ html[data-site-theme] #login {
 #logout { padding: 8px 0 8px 20px; border-left: 1px solid var(--border); border-radius: 0; }
 #logout:hover { color: var(--text); background: transparent; }
 #panel > aside {
-  position: sticky; inset: auto; top: 24px; align-self: start; width: auto; max-height: calc(100vh - 48px);
+  position: sticky; inset: auto; top: 24px; align-self: start; width: 100%; min-width: 0;
+  max-height: calc(100vh - 48px); overflow-x: hidden; overflow-y: auto;
   padding: 0; border: none; background: transparent; scrollbar-width: thin;
 }
 #panel > main { min-width: 0; margin: 0; display: flex; flex-direction: column; }
@@ -165,7 +170,8 @@ html[data-site-theme] #login {
   display: flex; padding: 0 0 12px; color: var(--muted); font: 400 .8rem/1.5 var(--mono);
 }
 .sidebar-group .nav-title::before { content: "//"; color: var(--accent); }
-.sidebar-group .nav-chevron { margin-left: auto; }
+/* Keep the rotating chevron inside the sidebar at every angle. */
+.sidebar-group .nav-chevron { margin-left: auto; margin-right: 7px; }
 .sidebar-group + .sidebar-group { border-top: 1px solid var(--border); margin-top: 22px; padding-top: 22px; }
 .sidebar-group nav { margin: 0; padding: 0; border: none; }
 .sidebar-group a {
@@ -324,8 +330,9 @@ aside.reader-toc, .reader-paper, .notebook, .chat-console {
   #panel > main { flex: 1; }
   #panel > aside {
     position: static; flex-direction: row; width: 100%; margin: 0 0 26px;
-    overflow-x: auto; max-height: none; scrollbar-width: thin; border-bottom: 1px solid var(--border);
+    overflow-x: auto; overflow-y: hidden; max-height: none; scrollbar-width: none; border-bottom: 1px solid var(--border);
   }
+  #panel > aside::-webkit-scrollbar { display: none; }
   .sidebar-group { flex-shrink: 0; }
   .sidebar-group[open] .nav-title { display: none; }
   .sidebar-group .nav-title { padding: 13px 10px; }
@@ -337,10 +344,10 @@ aside.reader-toc, .reader-paper, .notebook, .chat-console {
   #sections-toggle { display: block; margin-left: auto; padding: 7px 12px; }
   #sections-toggle::after { content: " +"; color: var(--accent); }
   #sections-toggle[aria-expanded="true"]::after { content: " −"; }
-  #panel #sections.expanded { display: block; padding: 12px 0; }
+  #panel #sections.expanded { display: block; overflow-x: hidden; padding: 12px 0; }
   #sections.expanded .nav-title { display: flex; padding: 10px; }
   #sections.expanded nav { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
-  #sections.expanded a { white-space: normal; }
+  #sections.expanded a { white-space: normal; overflow-wrap: anywhere; }
   .account { gap: 14px; }
   #logout { padding-left: 14px; }
   .masthead { padding-bottom: 16px; }
