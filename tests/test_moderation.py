@@ -169,3 +169,26 @@ def test_legacy_rules_import_only_once(tmp_path):
     with CommandStore(path) as store:
         assert store.rules()==[]
         assert store.connection.execute('SELECT count(*) FROM blocked_rules').fetchone()[0]==1
+
+
+async def test_delete_only_rule_persists_and_never_punishes(store):
+    api = SimpleNamespace(execute_slash=AsyncMock())
+    service = CommandService(store=store, events=api)
+    await service.execute('!банс "bad phrase" DEL', actor_id='1', can_manage=True)
+    with CommandStore(store.connection.execute('PRAGMA database_list').fetchone()[2]) as reopened:
+        assert reopened.deletion_phrases() == ['bad phrase']
+    for text, protected, mid in [('bad phrases', False, 'a'), ('bad phrase', True, 'b'), ('bad phrase', False, '')]:
+        await service.execute(text, actor_id='2', can_manage=protected, message_id=mid)
+    api.execute_slash.assert_not_awaited()
+    assert await service.execute('Hi BAD phrase!', actor_id='2', message_id='msg-1') == []
+    api.execute_slash.assert_awaited_once_with('/delete msg-1', 'bot')
+    await service.execute('!банс удалить bad phrase', actor_id='1', can_manage=True)
+    assert not store.deletion_phrases()
+
+
+def test_delete_rule_replaces_ban_and_reverse(store):
+    store.set_rule('word', None, '1')
+    store.set_rule('word', 'del', '1')
+    assert not store.rules()
+    store.set_rule('word', 600, '1')
+    assert not store.deletion_phrases()

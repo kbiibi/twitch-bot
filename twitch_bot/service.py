@@ -1,5 +1,6 @@
 """Channel management and saved commands for the broadcaster and moderators."""
 import time
+import logging
 import asyncio
 import re
 import shlex
@@ -85,6 +86,17 @@ class CommandService:
                       roles=(), message_id="", _chain=()):
         from .command_templates import LEVELS, matches_message
         content = re.sub(r'[\s\u200b\u200c\u200d\u2060\ufeff\U000e0000]+$', '', content).lstrip()
+        if (self.store and self.enabled and source == "chat" and not _chain and not can_manage
+                and any(matches(phrase, content) for phrase in self.store.deletion_phrases())):
+            try:
+                if not message_id or not re.fullmatch(r"[A-Za-z0-9-]{1,100}", message_id):
+                    raise UserError("Нет корректного ID сообщения")
+                if self.events is None:
+                    raise UserError("Twitch API не подключён")
+                await self.events.execute_slash("/delete " + message_id, "bot")
+            except UserError as exc:
+                logging.getLogger(__name__).error("!банс del — %s", exc)
+            return []
         parts=content.split(maxsplit=1)
         if self.store and self.enabled and source == 'chat' and not _chain and re.fullmatch(r'-?[0-9]{1,10}', content):
             replies = await self._guess_number_games(int(content), actor_name or actor_id, actor_id)
@@ -498,6 +510,8 @@ class CommandService:
                 return ["Запрещённая фраза удалена"]
             phrase, duration = parse_rule(arguments)
             self.store.set_rule(phrase,duration,actor_id)
+            if duration == "del":
+                return ["Правило сохранено: удаление сообщений без бана и таймаута."]
             penalty = "постоянный бан" if duration is None else f"таймаут {duration} сек."
             note = " Автоматические наказания бота отключены."
             return [f"Правило сохранено: {penalty}.{note}"]

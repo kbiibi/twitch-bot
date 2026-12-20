@@ -27,6 +27,9 @@ def definition(arguments):
         if last in {"бан", "навсегда"}:
             duration = None
             parts.pop()
+        elif last == "del":
+            duration = "del"
+            parts.pop()
         elif match:
             duration = int(match[1]) * {None:1,"s":1,"m":60,"h":3600,"d":86400,"с":1,"м":60,"ч":3600,"д":86400}[match[2]]
             parts.pop()
@@ -36,7 +39,7 @@ def definition(arguments):
     phrase = normalize(" ".join(parts))
     if not 1 <= len(phrase) <= 200:
         raise InputError("Фраза должна содержать 1–200 символов")
-    if duration is not None and not 1 <= duration <= MAX_TIMEOUT:
+    if duration not in (None, "del") and not 1 <= duration <= MAX_TIMEOUT:
         raise InputError("Таймаут Twitch: от 1 секунды до 14 суток. Для постоянного бана явно укажите бан.")
     return phrase, duration
 

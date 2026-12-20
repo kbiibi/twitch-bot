@@ -46,6 +46,8 @@ class CommandStore:
             self.connection.execute("""CREATE TABLE IF NOT EXISTS blocked_words(
                 phrase TEXT PRIMARY KEY, duration INTEGER CHECK(duration IS NULL OR duration BETWEEN 1 AND 1209600),
                 created_by TEXT NOT NULL)""")
+            self.connection.execute("""CREATE TABLE IF NOT EXISTS delete_message_rules(
+                phrase TEXT PRIMARY KEY, created_by TEXT NOT NULL)""")
             if not had_rules:
                 from .moderation import normalize
                 columns = {row[1] for row in self.connection.execute("PRAGMA table_info(blocked_rules)")}
@@ -230,8 +232,16 @@ class CommandStore:
 
     def set_rule(self, phrase, duration, actor):
         with self.connection:
+            if duration == "del":
+                self.connection.execute("DELETE FROM blocked_words WHERE phrase=?", (phrase,))
+                self.connection.execute("INSERT OR REPLACE INTO delete_message_rules VALUES(?,?)", (phrase, actor))
+                return
+            self.connection.execute("DELETE FROM delete_message_rules WHERE phrase=?", (phrase,))
             self.connection.execute("""INSERT INTO blocked_words VALUES(?,?,?) ON CONFLICT(phrase)
                 DO UPDATE SET duration=excluded.duration,created_by=excluded.created_by""", (phrase,duration,actor))
+
+    def deletion_phrases(self):
+        return [row[0] for row in self.connection.execute("SELECT phrase FROM delete_message_rules ORDER BY phrase")]
 
     def rules(self):
         # Permanent bans take priority, then the longest matching timeout.
@@ -239,7 +249,9 @@ class CommandStore:
 
     def delete_rule(self, phrase):
         with self.connection:
-            return self.connection.execute("DELETE FROM blocked_words WHERE phrase=?",(phrase,)).rowcount == 1
+            deleted = self.connection.execute("DELETE FROM delete_message_rules WHERE phrase=?", (phrase,)).rowcount
+            deleted += self.connection.execute("DELETE FROM blocked_words WHERE phrase=?", (phrase,)).rowcount
+            return bool(deleted)
 
     def setting(self, key, default=""):
         row = self.connection.execute("SELECT value FROM panel_settings WHERE key=?", (key,)).fetchone()
