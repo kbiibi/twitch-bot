@@ -15,13 +15,9 @@ html[data-site-theme] :focus-visible{outline-color:var(--theme-accent)}
 html[data-site-theme] footer{color:var(--theme-muted);padding-bottom:20px}
 html[data-site-theme] .hero-status{color:var(--theme-accent);border-color:rgba(var(--theme-rgb),.24);background:rgba(var(--theme-rgb),.06)}
 /* Keep illustration cutouts clean: no background rectangle, crop mask or color filter. */
-html:is([data-site-theme="twilight"],[data-site-theme="starlight"]) .login-companions{clip-path:none;filter:none;width:min(41vw,470px);max-height:66vh;object-fit:contain}
 html:is([data-site-theme="twilight"],[data-site-theme="starlight"]) #dashboard .hero{padding-top:12px;padding-bottom:12px}
 html:is([data-site-theme="twilight"],[data-site-theme="starlight"]) .fluttershy-pet{height:144px;max-width:100%;background:none}
 html:is([data-site-theme="twilight"],[data-site-theme="starlight"]) .sleeping-fluttershy{clip-path:none;filter:none;background:none;object-fit:contain;width:100%;height:100%;max-width:100%;object-position:right center}
-html:is([data-site-theme="twilight"],[data-site-theme="starlight"]) .pet-caption{bottom:-5px}
-html:is([data-site-theme="twilight"],[data-site-theme="starlight"]) .login-transition{background:rgba(20,15,30,.34)}
-html:is([data-site-theme="twilight"],[data-site-theme="starlight"]) .login-transition img{image-rendering:pixelated;filter:none;border:0;background:transparent}
 #theme-switcher{position:relative;margin:0 max(22px,env(safe-area-inset-right)) max(0px,env(safe-area-inset-bottom)) auto;z-index:9900;width:224px;font-family:inherit}
 #theme-toggle{display:flex;align-items:center;justify-content:center;gap:9px;min-height:36px;width:100%;padding:8px 14px;border:1px solid rgba(var(--theme-rgb),.3);border-bottom:0;border-radius:13px 13px 0 0;background:#1a181feF;color:#b9afc3;cursor:pointer;font-size:11px;box-shadow:0 -5px 22px #0002}
 #theme-toggle>span:first-child{color:var(--theme-accent);font-size:16px}
@@ -40,10 +36,9 @@ html:is([data-site-theme="twilight"],[data-site-theme="starlight"]) .login-trans
 .theme-swatch.twilight{background:linear-gradient(135deg,#aaa0da 48%,#464368 49%,#464368 66%,#bc579b 67%)}
 .theme-choice-copy{display:flex;flex-direction:column;gap:1px}.theme-choice-copy small{font-size:9px;color:#9e92a9}
 @keyframes theme-rise{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
-@media(max-width:900px){html:is([data-site-theme="twilight"],[data-site-theme="starlight"]) .login-companions{width:min(64vw,320px);max-height:39vh}}
 @media(max-width:1100px){html:is([data-site-theme="twilight"],[data-site-theme="starlight"]) .fluttershy-pet{height:128px}}
 @media(max-width:700px){html:is([data-site-theme="twilight"],[data-site-theme="starlight"]) .fluttershy-pet{height:auto;aspect-ratio:55 / 24}html:is([data-site-theme="twilight"],[data-site-theme="starlight"]) .sleeping-fluttershy{object-position:center}html:is([data-site-theme="twilight"],[data-site-theme="starlight"]) .hero-copy{max-width:100%}}
-@media(max-width:480px){#theme-switcher{margin-right:max(12px,env(safe-area-inset-right));width:208px}#theme-toggle{min-height:38px}html[data-site-theme] footer{padding-bottom:20px}html:is([data-site-theme="twilight"],[data-site-theme="starlight"]) .login{gap:20px;padding-bottom:70px}html:is([data-site-theme="twilight"],[data-site-theme="starlight"]) .login-companions{max-height:32vh;width:min(60vw,260px)}}
+@media(max-width:480px){#theme-switcher{margin-right:max(12px,env(safe-area-inset-right));width:208px}#theme-toggle{min-height:38px}html[data-site-theme] footer{padding-bottom:20px}}
 @media(prefers-reduced-motion:reduce){#theme-options{animation:none}#theme-toggle .theme-chevron{transition:none}}
 
 /* Short landscape windows still need both choices reachable. */
@@ -51,13 +46,3 @@ html:is([data-site-theme="twilight"],[data-site-theme="starlight"]) .login-trans
 
 :root[data-site-theme="starlight"]{--theme-accent:#94dbcf;--theme-rgb:148,219,207;--theme-muted:#bd9acb;--theme-gold:#e5b3e1;--accent:var(--theme-accent)}
 .theme-swatch.starlight{background:linear-gradient(135deg,#d9a5dc 46%,#63458a 47%,#63458a 67%,#88d7cc 68%)}
-/* The five outer pixels of Twilight's stamp contain the white perforated edge. */
-html[data-site-theme="starlight"] .login-transition img{
-  box-sizing:border-box;
-  width:min(303px,72vw,110vh);
-  height:auto;
-  object-fit:contain;
-  image-rendering:auto;
-  border:min(15px,3.56vw,5.45vh) solid transparent;
-  border-image:url("/assets/twilight-stamp.gif") 5 / 1 / 0 stretch;
-}

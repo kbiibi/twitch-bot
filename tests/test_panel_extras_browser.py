@@ -210,26 +210,17 @@ async def test_initial_navigation_waits_for_delayed_notebook_script(extras_page)
     assert await page.locator('#note-text').input_value()=='Заметка остаётся после загрузки'
 
 
-async def test_fluttershy_speaks_after_active_stroking_not_idle_time(extras_page):
-    page=extras_page
-    # Drive real click listeners with a controlled monotonic clock; don't wait minutes.
-    await page.evaluate('''() => {
-        window.petTestNow=performance.now();
-        Object.defineProperty(performance,'now',{configurable:true,value:()=>window.petTestNow});
-        const pony=document.querySelector('.fluttershy-pet');
-        pony.click();window.petTestNow+=180000;pony.click();
-    }''')
-    assert await page.locator('.pet-dialogue').count()==0
-    await page.evaluate('''() => {
-        const pony=document.querySelector('.fluttershy-pet');
-        for(let i=0;i<199;i++){window.petTestNow+=600;pony.click();}
-    }''')
-    assert await page.locator('.pet-dialogue').count()==0
-    await page.evaluate('''() => {window.petTestNow+=600;document.querySelector('.fluttershy-pet').click();}''')
-    await page.locator('.pet-dialogue.is-visible').wait_for()
-    assert 'Спасибо' in await page.locator('.pet-dialogue').inner_text()
-    await page.locator('#logout').click()
-    await page.locator('.pet-dialogue').wait_for(state='detached')
+async def test_dashboard_art_has_no_stroking_feedback(extras_page):
+    page = extras_page
+    await page.emulate_media(reduced_motion='no-preference')
+    art = page.locator('.fluttershy-pet')
+    await art.hover()
+    box = await art.bounding_box()
+    await page.mouse.move(box['x'] + 12, box['y'] + 12, steps=6)
+    await art.click()
+    assert await page.locator('.pet-heart, .pet-caption, .pet-dialogue, .is-petted').count() == 0
+    assert await page.locator('#pixel-companion').is_hidden()
+    assert await page.evaluate("typeof window.FluttershyAffection") == 'undefined'
 
 
 async def test_random_phrase_preset_previews_and_saves_in_panel(extras_page):

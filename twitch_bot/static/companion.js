@@ -47,11 +47,10 @@
     return (characterId==='twilight'?twilightSprites:sprites)[pose];
   }
   const widget=document.createElement('div');widget.id='pixel-companion';widget.className='pixel-companion';widget.hidden=true;widget.setAttribute('role','group');widget.setAttribute('aria-label','Пиксельная Флаттершай');
-  const handle=document.createElement('button');handle.type='button';handle.className='companion-handle';handle.setAttribute('aria-label','Питомец Флаттершай: перетащить или погладить');handle.title='Перетащи меня. Действия — в кнопке ⋯. Стрелки — переместить.';
+  const handle=document.createElement('button');handle.type='button';handle.className='companion-handle';handle.setAttribute('aria-label','Питомец Флаттершай: перетащить или переместить стрелками');handle.title='Перетащи меня. Действия — в кнопке ⋯. Стрелки — переместить.';
   const image=document.createElement('img');image.alt='';image.draggable=false;handle.append(image);
   const toggle=document.createElement('button');toggle.type='button';toggle.className='companion-menu-toggle';toggle.textContent='⋯';toggle.title='Действия питомца';toggle.setAttribute('aria-label','Действия питомца');toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-controls','companion-menu');
   const menu=document.createElement('div');menu.id='companion-menu';menu.className='companion-menu';menu.hidden=true;menu.setAttribute('role','group');menu.setAttribute('aria-label','Действия питомца');
-  const mood=document.createElement('span');mood.className='companion-mood';mood.textContent='♡';mood.setAttribute('aria-hidden','true');
   const status=document.createElement('span');status.className='sr-only';status.setAttribute('role','status');
   const speechBubble=document.createElement('span');speechBubble.className='companion-speech';speechBubble.hidden=true;speechBubble.setAttribute('role','status');
   const speechText=document.createElement('span'),speechNote=document.createElement('small'),retryVoice=document.createElement('button');
@@ -59,7 +58,7 @@
   speechBubble.append(speechText,speechNote,retryVoice);
   const effectImage=document.createElement('img');effectImage.className='companion-effect';effectImage.alt='';effectImage.hidden=true;
   const partnerImage=document.createElement('img');partnerImage.className='companion-partner';partnerImage.alt='Сунбурст';partnerImage.hidden=true;
-  widget.append(partnerImage,handle,toggle,menu,mood,status,speechBubble,effectImage);document.body.append(widget);
+  widget.append(partnerImage,handle,toggle,menu,status,speechBubble,effectImage);document.body.append(widget);
   for(const pose of Object.keys(sprites)){const preload=new Image();preload.src='/assets/companion/'+fallbackSprite(pose)[0];}
   let active=false,key='',mode='auto',navigation=true,x=24,y=80,size=1,preferredSize=1,pose='',restPose='stand';
   let frame=0,roamTimer=0,actionTimer=0,reactionTimer=0,saveTimer=0,rehomeTimer=0,epoch=0;
@@ -133,7 +132,7 @@
   function save(){if(!key)return;rememberCharacter();try{localStorage.setItem(key,JSON.stringify({active,mode,navigation,x,y,size:preferredSize,renderedSize:size,characterId,siteTheme:siteTheme(),characters:characterSelections,variantId,behaviorGroup,speechEnabled,soundEnabled,voiceVolume}));}catch{}}
   function reflectCharacter(){
     widget.dataset.character=characterId;widget.setAttribute('aria-label','Пиксельная '+characterName());
-    handle.setAttribute('aria-label','Питомец '+characterName()+': перетащить или погладить');
+    handle.setAttribute('aria-label','Питомец '+characterName()+': перетащить или переместить стрелками');
     galleryTitle.textContent='Образы '+characterName();
     characterSelect.value=characterId;
     speakButton.disabled=!model?.recordedSpeeches().length;
@@ -159,7 +158,7 @@
   }
   function stop(settle=true){
     epoch++;cancelAnimationFrame(frame);frame=0;clearTimeout(roamTimer);roamTimer=0;clearTimeout(rehomeTimer);delete widget.dataset.reaction;
-    clearTimeout(actionTimer);actionTimer=0;exploreRequested=false;clearTimeout(reactionTimer);widget.classList.remove('reacting');followTarget=null;clearTarget();
+    clearTimeout(actionTimer);actionTimer=0;exploreRequested=false;clearTimeout(reactionTimer);followTarget=null;clearTarget();
     originalUntil=0;
     if(settle&&['walk','fly','poke'].includes(pose))setPose(restPose);
   }
@@ -515,11 +514,6 @@
   action('Остаться здесь',()=>{stop();mode='stay';reflect();rest('sit');save();announce(characterName()+' отдыхает на месте');});
   action('Изменить размер',()=>{stop();preferredSize=preferredSize===1?2:1;if(!model)size=preferredSize;widget.dataset.size=String(size);setPose(pose);place(x,y);save();schedule();announce(preferredSize===2&&size===1?'Для этой позы пока используется 1×, чтобы она помещалась в окне':size===2?characterName()+' стала крупнее':characterName()+' стала меньше');});
   action('Спрятать',()=>{stop();active=false;widget.hidden=true;save();});
-  function react(){
-    clearTimeout(reactionTimer);stop();setPose('pet');widget.classList.add('reacting');announce(characterName()+' рада поглаживанию');
-    widget.classList.toggle('dialogue-below',y<110);window.FluttershyAffection?.stroke(handle);
-    reactionTimer=setTimeout(()=>{widget.classList.remove('reacting');setPose(restPose);schedule();},1500);
-  }
   function load(){
     const channel=typeof state!=='undefined'?state?.channel:'';if(!channel)return;
     const next='fluttershy-companion:v1:'+channel;
@@ -561,7 +555,7 @@
   trigger.addEventListener('click',()=>{const now=performance.now();clicks=now-lastClick<1600?clicks+1:1;lastClick=now;if(clicks===3){clicks=0;activate();}});
   handle.addEventListener('pointerdown',event=>{
     if(event.button!==0)return;
-    event.preventDefault();stop();setMenu(false);clearTimeout(reactionTimer);widget.classList.remove('reacting');
+    event.preventDefault();stop();setMenu(false);
     drag={id:event.pointerId,dx:event.clientX-x,dy:event.clientY-y,startX:event.clientX,startY:event.clientY,moved:false};
     handle.setPointerCapture(event.pointerId);
   });
@@ -579,15 +573,6 @@
   }
   handle.addEventListener('pointerup',drop);handle.addEventListener('pointercancel',drop);
   handle.addEventListener('lostpointercapture',event=>{if(drag?.id===event.pointerId){drag=null;widget.classList.remove('is-dragging');setPose('stand');save();schedule();}});
-  handle.addEventListener('click',()=>{if(performance.now()>=ignoreClickUntil)react();});
-  let strokePoint=null,strokeDistance=0,lastStroke=-Infinity;
-  handle.addEventListener('pointermove',event=>{
-    if(drag||event.pointerType!=='mouse'){strokePoint=null;return;}
-    if(strokePoint)strokeDistance+=Math.hypot(event.clientX-strokePoint.x,event.clientY-strokePoint.y);
-    strokePoint={x:event.clientX,y:event.clientY};const now=performance.now();
-    if(strokeDistance>=28&&now-lastStroke>=600){strokeDistance=0;lastStroke=now;react();}
-  });
-  handle.addEventListener('pointerleave',()=>{strokePoint=null;strokeDistance=0;});
   handle.addEventListener('dblclick',()=>{if(performance.now()<ignoreClickUntil)return;stop();mode=mode==='auto'?'stay':'auto';reflect();rest('stand',1200);handle.blur();save();announce(mode==='auto'?characterName()+' снова гуляет':characterName()+' осталась рядом');});
   handle.addEventListener('contextmenu',event=>{event.preventDefault();setMenu(true,true);});
   handle.addEventListener('keydown',event=>{

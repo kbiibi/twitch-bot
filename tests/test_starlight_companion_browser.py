@@ -31,11 +31,8 @@ async def test_starlight_gallery_animation_and_speech(desktop_pony, variant, beh
     assert await image.evaluate('image => image.width === image.naturalWidth')
     assert await pet.locator('.companion-speech').is_hidden()
 
-    # Cross the ordinary two-minute affection threshold without waiting in real time.
-    await page.clock.install()
-    for _ in range(102):
-        await pet.locator('.companion-handle').dispatch_event('click')
-        await page.clock.fast_forward(1200)
+    await pet.locator('.companion-handle').dispatch_event('click')
+    assert await pet.locator('.companion-mood').count() == 0
     assert await pet.locator('.pet-dialogue').count() == 0
     assert await pet.locator('.companion-speech').is_hidden()
     await pet.get_by_role('button', name='Действия питомца', exact=True).click()

@@ -29,7 +29,6 @@ async def test_theme_click_choice_updates_images_and_survives_state_refresh(extr
     assert await page.locator('html').evaluate("root=>getComputedStyle(root).getPropertyValue('--accent')")!=flutter_accent
     assert 'twilight' in await page.evaluate('window.themeEvents')
     assert (await page.locator('.login-companions').get_attribute('src')).endswith('/twilight-login-cutout.png')
-    assert (await page.locator('#login-transition img').get_attribute('src')).endswith('/twilight-stamp.gif')
     assert (await page.locator('.sleeping-fluttershy').get_attribute('src')).endswith('/twilight-rest-cutout.png')
     assert await page.locator('.login-companions').evaluate('image=>getComputedStyle(image).clipPath')=='none'
     before=await page.locator('#hero-title').inner_text()
@@ -54,7 +53,6 @@ async def test_theme_persists_through_logout_login_and_page_reload(extras_page):
     assert await page.locator('html').get_attribute('data-site-theme')=='twilight'
     await choose_theme(page,'fluttershy')
     assert (await page.locator('.login-companions').get_attribute('src')).endswith('/fluttershy-angel-login.png')
-    assert (await page.locator('#login-transition img').get_attribute('src')).endswith('/fluttershy-stamp.gif')
     assert (await page.locator('.sleeping-fluttershy').get_attribute('src')).endswith('/fluttershy-sleeping-cutout.png')
     await page.reload()
     await page.locator('#panel').wait_for(state='visible')
@@ -214,19 +212,24 @@ async def test_starlight_login_art_transition_and_dashboard(extras_page):
     await login.wait_for(state='visible')
     await login.evaluate('im => im.decode()')
     assert await login.get_attribute('src') == '/assets/starlight-login-cutout.png'
+    assert await page.locator('#login .masthead .login-companions').count() == 0
+    for width, height in [(1440, 920), (320, 568)]:
+        await page.set_viewport_size({'width': width, 'height': height})
+        box = await login.bounding_box()
+        title = await page.locator('#login h1').bounding_box()
+        assert abs(box['x'] + box['width'] / 2 - width / 2) < 1
+        assert box['height'] >= 80 and box['y'] + box['height'] < title['y']
+        button = await page.locator('#login-form button').bounding_box()
+        assert button['y'] + button['height'] <= height
     await page.emulate_media(reduced_motion='no-preference')
     await page.locator('#password').fill('preview-password')
     await page.locator('#login-form button').click()
-    stamp = page.locator('#login-transition img')
-    await stamp.wait_for(state='visible')
-    await stamp.evaluate('im => im.decode()')
-    assert await stamp.get_attribute('src') == '/assets/starlight-login-transition.gif'
-    assert await stamp.evaluate('''img => {
-        const style=getComputedStyle(img);
-        return style.borderImageSource.includes('/assets/twilight-stamp.gif') &&
-               style.borderImageSlice==='5' && parseFloat(style.borderTopWidth)>0;
-    }''')
-    await stamp.wait_for(state='hidden')
+    overlay = page.locator('#login-transition')
+    await overlay.wait_for(state='visible')
+    assert await overlay.locator('.startup-path').inner_text() == '~/dashboard'
+    assert await overlay.locator('img').count() == 0
+    await overlay.wait_for(state='hidden', timeout=2000)
+    assert not await page.locator('#panel').evaluate('panel => panel.inert')
     hero = page.locator('.sleeping-fluttershy')
     await hero.evaluate('im => im.decode()')
     assert await hero.get_attribute('src') == '/assets/starlight-rest-cutout.png'

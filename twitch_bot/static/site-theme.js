@@ -6,16 +6,15 @@
     fluttershy:{name:'Флаттершай',edition:'Fluttershy',eyebrow:'A LITTLE KINDNESS',footer:'С добротой к каждому зрителю.',
       title:'Флаттершай & Штрих заботятся о чатике.',rest:'Флаттершай отдыхает',description:'Немного доброты, щепотка магии — и всё для уютного стрима. Твои команды всегда под рукой.',
       login:'/assets/fluttershy-angel-login.png',loginAlt:'Флаттершай и кролик Энджел',loginWidth:736,loginHeight:286,
-      hero:'/assets/fluttershy-sleeping-cutout.png',heroAlt:'Спящая Флаттершай',heroWidth:330,heroHeight:110,stamp:'/assets/fluttershy-stamp.gif'},
+      hero:'/assets/fluttershy-sleeping-cutout.png',heroAlt:'Спящая Флаттершай',heroWidth:330,heroHeight:110},
     starlight:{name:'Старлайт Глиммер',edition:'Starlight Glimmer',eyebrow:'STARLIGHT GLIMMER',footer:'С дружбой от Старлайт.',
       title:'Старлайт Глиммер заботится о чатике.',rest:'Старлайт Глиммер отдыхает',description:'Команды, заметки и немного магии для твоего стрима.',
       login:'/assets/starlight-login-cutout.png',loginAlt:'Старлайт закрыла лицо копытом',loginWidth:693,loginHeight:442,
-      hero:'/assets/starlight-rest-cutout.png',heroAlt:'Старлайт Глиммер лежит боком',heroWidth:640,heroHeight:387,
-      stamp:'/assets/starlight-login-transition.gif',stampWidth:576,stampHeight:325},
+      hero:'/assets/starlight-rest-cutout.png',heroAlt:'Старлайт Глиммер лежит боком',heroWidth:640,heroHeight:387},
     twilight:{name:'Твайлайт',edition:'Twilight Sparkle',eyebrow:'A LITTLE MAGIC',footer:'Немного магии в каждом сообщении.',
       title:'Твайлайт заботится о чатике.',rest:'Твайлайт отдыхает',description:'Немного дружбы, щепотка магии — и всё для твоего стрима. Команды и заметки всегда под рукой.',
       login:'/assets/twilight-login-cutout.png',loginAlt:'Твайлайт со слезами под глазами',loginWidth:1320,loginHeight:1191,
-      hero:'/assets/twilight-rest-cutout.png',heroAlt:'Твайлайт закрылась копытами',heroWidth:1606,heroHeight:979,stamp:'/assets/twilight-stamp.gif'}
+      hero:'/assets/twilight-rest-cutout.png',heroAlt:'Твайлайт закрылась копытами',heroWidth:1606,heroHeight:979}
   };
   const valid=value=>Object.hasOwn(themes,value);
   let current='fluttershy',enabled=true;
@@ -59,15 +58,17 @@
     if(!titleTimer)setTitle();
     text('#hero-title',enabled?theme.title:theme.rest);
     text('#hero-description',enabled?theme.description:'Чат-команды на паузе. Включи бота, когда будешь готов вернуться к стриму.');
-    text('.pet-caption',theme.name+' довольна ♡');
     text('footer>span:first-child','♡   '+theme.eyebrow);
     text('footer>span:last-child',theme.footer);
     text('#theme-current',theme.name);
     picture('.login-companions',theme.login,theme.loginAlt,theme.loginWidth,theme.loginHeight);
     picture('.sleeping-fluttershy',theme.hero,theme.heroAlt,theme.heroWidth,theme.heroHeight);
-    picture('#login-transition img',theme.stamp,'',theme.stampWidth??101,theme.stampHeight??57);
     const hero=document.querySelector('.fluttershy-pet');
-    if(hero){hero.setAttribute('aria-label','Погладить '+theme.name);hero.title='Погладь '+theme.name+' курсором или нажми три раза, чтобы появился питомец';hero.dataset.character=current;}
+    if(hero){
+      hero.title='Нажми три раза, чтобы вызвать питомца';
+      hero.setAttribute('aria-label','Вызвать питомца '+theme.name+' тройным нажатием');
+      hero.dataset.character=current;
+    }
     for(const button of document.querySelectorAll('[data-site-theme-choice]'))button.setAttribute('aria-pressed',String(button.dataset.siteThemeChoice===current));
   }
   function apply(value,{persist=true}={}){

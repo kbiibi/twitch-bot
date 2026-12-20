@@ -64,7 +64,7 @@ async def test_login_localization_motion_and_favicon(extras_page):
                logo.src === document.querySelector('link[rel=icon]').href && logo.naturalWidth > 0;
     }""")
     await page.emulate_media(reduced_motion='reduce')
-    await page.wait_for_function("document.querySelector('#login .brand-mark').src.endsWith('mark-1.svg')")
+    await page.locator('#login .brand-mark[src$="mark-1.svg"]').wait_for(state='visible')
     assert await page.locator('#login .brand-name').inner_text() == 'KbiibiiisiBot'
 
 
@@ -82,3 +82,21 @@ async def test_hidden_tab_restores_current_theme_title(extras_page):
         document.dispatchEvent(new Event('visibilitychange'));
     }""")
     assert 'Twilight Sparkle' in await page.title()
+
+
+async def test_reload_transition_uses_current_route_and_can_be_skipped(extras_page):
+    page = extras_page
+    await page.locator('a[data-page="commands"]').click()
+    await page.locator('#commands').wait_for(state='visible')
+    overlay = page.locator('#login-transition')
+    await page.reload()
+    await page.locator('#panel').wait_for(state='visible')
+    assert await overlay.is_hidden()
+    await page.emulate_media(reduced_motion='no-preference')
+    await page.reload(wait_until='domcontentloaded')
+    await overlay.wait_for(state='visible')
+    assert await overlay.locator('.startup-path').inner_text() == '~/commands'
+    await page.keyboard.press('Escape')
+    assert await overlay.is_hidden()
+    assert await page.locator('#panel').evaluate('panel => !panel.inert')
+    await page.locator('#search').fill('test')

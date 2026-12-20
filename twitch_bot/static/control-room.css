@@ -90,17 +90,6 @@ dialog{background:#1a1a1a;border:1px solid #464646;border-radius:10px;padding:25
 #chat .practice-rules summary{cursor:pointer;color:#cccccc}#chat .practice-rules p{margin-top:8px;color:#a0a0a0}
 #chat .tag{background:#202020;border-color:#404040;color:#bbbbbb;border-radius:4px}
 
-/* Transparent companions appear beside the login form, not behind its fields. */
-.login{justify-content:center;gap:clamp(32px,5vw,90px)}
-.login-card{flex:0 0 435px;position:relative;z-index:1}
-.login-companions{display:block;width:min(46vw,650px);max-width:100%;height:auto;object-fit:contain;flex:0 1 650px;min-width:0;pointer-events:none;background:transparent}
-@media(max-width:900px){.login{flex-direction:column;padding:40px 20px;gap:28px}.login-card{flex:0 0 auto;width:min(435px,100%)}.login-companions{flex:0 0 auto;width:min(85vw,550px)}}
-
-/* A short greeting after authentication; soft fade, no abrupt image switch. */
-.login-transition{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;background:radial-gradient(ellipse at center,#00000066,#000000ad);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);opacity:0;transition:opacity 1s cubic-bezier(.22,.61,.36,1)}
-.login-transition img{display:block;width:min(303px,72vw);height:auto;opacity:0;transform:translateY(12px) scale(.96);filter:blur(2px) drop-shadow(0 16px 38px #00000066);transition:opacity .85s ease,transform 1s cubic-bezier(.22,.61,.36,1),filter 1s ease}
-.login-transition.is-visible{opacity:1}.login-transition.is-visible img{opacity:1;transform:translateY(0) scale(1);filter:blur(0) drop-shadow(0 16px 38px #00000066)}
-@media(prefers-reduced-motion:reduce){.login-transition{display:none}.login-transition,.login-transition img{transition:none}}
 /* Both sidebar groups can be folded with mouse, touch or keyboard. */
 .sidebar-group>summary{list-style:none;cursor:pointer;user-select:none;align-items:center;gap:12px}
 .sidebar-group>summary::-webkit-details-marker{display:none}.sidebar-group>summary:hover{color:#f1f1f1}
@@ -114,17 +103,12 @@ dialog{background:#1a1a1a;border:1px solid #464646;border-radius:10px;padding:25
 #note-tabs .note-tab.selected .note-tab-title{color:#eeeeee}
 #note-tabs .note-tab .note-tab-close{padding:0;width:30px;height:30px;margin-right:4px;font-size:22px;line-height:1;color:#999999;flex-shrink:0}
 #note-tabs .note-tab .note-tab-close:hover,#note-tabs .note-tab .note-tab-close:focus-visible{background:#494949;color:#ffffff}
-/* Petting is a local decorative interaction; it never sends anything to chat. */
-.fluttershy-pet{position:relative;display:block;flex:0 0 auto;width:330px;height:110px;padding:0;border:0;border-radius:8px;background:none;cursor:grab;touch-action:pan-y;overflow:visible}
-.fluttershy-pet:active{cursor:grabbing}.fluttershy-pet .sleeping-fluttershy{width:100%;height:100%;max-width:none;aspect-ratio:auto;transform-origin:65% 70%;transition:transform .4s ease}
-.fluttershy-pet.is-petted .sleeping-fluttershy{transform:translateY(-2px) rotate(-.6deg) scale(1.015)}
-.pet-caption{position:absolute;top:100%;left:0;right:0;text-align:center;color:#bbbbbb;font-size:11px;line-height:1.4;opacity:0;transform:translateY(4px);transition:opacity .3s,transform .3s;pointer-events:none}
-.is-petted .pet-caption{opacity:1;transform:translateY(0)}
-.pet-heart{position:absolute;color:#eeeeee;font-size:20px;pointer-events:none;opacity:0;animation:pet-heart 1s ease-out forwards}
-@keyframes pet-heart{0%{opacity:0;transform:translateY(0) scale(.75)}20%{opacity:.9}100%{opacity:0;transform:translateY(-44px) scale(1.15)}}
+/* The illustration remains the triple-click target for the companion. */
+.fluttershy-pet{position:relative;display:block;flex:0 0 auto;width:330px;height:110px;padding:0;border:0;background:none;cursor:pointer;touch-action:manipulation}
+.fluttershy-pet .sleeping-fluttershy{width:100%;height:100%;max-width:none;aspect-ratio:auto}
 @media(max-width:1100px){.fluttershy-pet{width:270px;height:96px}}
-@media(max-width:700px){.fluttershy-pet{width:100%;max-width:330px;height:auto;aspect-ratio:3 / 1;align-self:center}#note-tabs .note-tab .note-tab-title{max-width:240px}.pet-caption{font-size:10px}}
-@media(prefers-reduced-motion:reduce){.sidebar-group .nav-chevron,.fluttershy-pet .sleeping-fluttershy,.pet-caption{transition:none}.fluttershy-pet.is-petted .sleeping-fluttershy{transform:none}.pet-heart{display:none}}
+@media(max-width:700px){.fluttershy-pet{width:100%;max-width:330px;height:auto;aspect-ratio:3 / 1;align-self:center}#note-tabs .note-tab .note-tab-title{max-width:240px}}
+@media(prefers-reduced-motion:reduce){.sidebar-group .nav-chevron{transition:none}}
 /* Restrained motion between pages and control states. */
 :root{view-transition-name:none}.page:not([hidden]){view-transition-name:panel-page}
 ::view-transition-old(panel-page){animation:panel-page-out .16s ease both}::view-transition-new(panel-page){animation:panel-page-in .24s ease both}
@@ -150,7 +134,7 @@ dialog{background:#1a1a1a;border:1px solid #464646;border-radius:10px;padding:25
 /* Original pixel GIF, at exact pixel sizes: no filters or fractional sprite scaling. */
 .pixel-companion{position:fixed;left:0;top:0;width:102px;height:114px;z-index:1200;pointer-events:none;view-transition-name:none;isolation:isolate}
 .pixel-companion[data-size="2"]{width:204px;height:228px}
-.companion-handle{display:block;width:100%;height:100%;padding:0;margin:0;border:0;background:transparent;cursor:grab;touch-action:none;pointer-events:auto;user-select:none;-webkit-user-select:none}
+.companion-handle{position:relative;display:block;width:100%;height:100%;padding:0;margin:0;border:0;background:transparent;cursor:grab;touch-action:none;pointer-events:auto;user-select:none;-webkit-user-select:none}
 .is-dragging .companion-handle{cursor:grabbing}
 .companion-handle img{display:block;width:100%;height:100%;object-fit:contain;image-rendering:pixelated;image-rendering:crisp-edges;image-rendering:pixelated;pointer-events:none;filter:none;user-select:none;-webkit-user-drag:none}
 .facing-right .companion-handle img{transform:scaleX(-1)}
@@ -160,10 +144,8 @@ dialog{background:#1a1a1a;border:1px solid #464646;border-radius:10px;padding:25
 .menu-above .companion-menu{top:auto;bottom:calc(100% + 6px)}
 .companion-menu button{display:block;width:100%;padding:8px 10px;border:0;border-radius:4px;background:none;color:#cccccc;text-align:left;font-size:12px;cursor:pointer}
 .companion-menu button:hover,.companion-menu button:focus-visible{background:#3b3b3b;color:#ffffff}
-.companion-mood{position:absolute;top:-12px;left:45%;font-size:22px;color:#eeeeee;pointer-events:none;opacity:0;transition:opacity .25s,transform .6s}
-.reacting .companion-mood{opacity:1;transform:translateY(-8px)}
 @media(hover:none){.companion-menu-toggle{opacity:1}}
-@media(prefers-reduced-motion:reduce){.companion-mood,.companion-menu-toggle{transition:none}.reacting .companion-mood{transform:none}}
+@media(prefers-reduced-motion:reduce){.companion-menu-toggle{transition:none}}
 
 .command-name-edit{background:none;border:0;padding:4px 0;color:inherit;font:inherit;text-align:left;cursor:pointer}.command-name-edit:hover{text-decoration:underline;text-underline-offset:3px}
 

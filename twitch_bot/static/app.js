@@ -184,7 +184,7 @@ $("#execute-form").onsubmit=async event=>{
  catch(e){$("#execute-result").textContent=e.message;}finally{busy=false;event.submitter.disabled=false;}
 };
 window.addEventListener("hashchange",navigate);
-enter().catch(()=>{});
+enter().catch(()=>{ if($("#panel").hidden && $("#login").hidden) $("#login").hidden=false; });
 setInterval(refresh,10000);
 
 

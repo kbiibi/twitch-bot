@@ -61,19 +61,35 @@ h2 { font-size: 17px; }
 }
 .login-note a:hover, #channel-link:hover, #note-links a:hover { border-color: var(--accent); }
 
+/* Keep the bottom theme selector offscreen during the session check. */
+#login[hidden] ~ #panel[hidden] ~ #theme-switcher { display: none; }
+
 /* A single full-height column keeps the password field centred. */
 html[data-site-theme] #login {
   max-width: 980px; margin: 0 auto; padding: 44px clamp(24px,6vw,72px) 34px;
   display: flex; flex-direction: column; justify-content: space-between; align-items: stretch;
   gap: 0; min-height: 100svh; background: transparent;
 }
-#login .login-companions {
-  flex: none; object-fit: contain; object-position: right center; height: 40px;
-  width: min(24vw, 104px); max-height: none;
+.login-portrait {
+  display: flex; align-items: center; justify-content: center; gap: 18px;
+  margin: 0 auto 20px; pointer-events: none;
+}
+.login-portrait::before, .login-portrait::after {
+  content: ""; height: 1px; flex: 1;
+  background: linear-gradient(to right, transparent, rgba(var(--theme-rgb),.5));
+}
+.login-portrait::after { transform: scaleX(-1); }
+.login-companions {
+  display: block; width: auto; height: clamp(96px,16svh,144px);
+  max-width: 68%; object-fit: contain;
+}
+@media (max-height: 600px) {
+  .login-companions { height: clamp(64px,15svh,88px); }
+  .login-portrait { margin-bottom: 8px; }
 }
 #login .login-card {
   align-self: center; width: min(390px,100%); flex: none; text-align: center;
-  padding: 48px 0; background: none; box-shadow: none; border: 0;
+  padding: clamp(20px,5svh,48px) 0; background: none; box-shadow: none; border: 0;
 }
 .login-card h1 { margin: 18px 0 28px; }
 .login-fields { display: flex; align-items: stretch; gap: 10px; }
@@ -90,6 +106,37 @@ html[data-site-theme] #login {
 #login-error:empty { margin: 0; }
 .login-note { padding-top: 20px; border-top: 1px solid var(--border); text-align: center; }
 .login-note a { white-space: nowrap; }
+
+/* Reveal the selected route over the same canvas used on the login screen. */
+.login-transition {
+  position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center;
+  animation: startup 900ms ease both;
+}
+.startup-prompt {
+  width: min(230px,75vw); font: 500 18px/1.5 var(--mono); text-align: center;
+}
+.startup-path::before { content: "> "; color: var(--accent); }
+.startup-track {
+  margin-top: 18px; height: 4px; background: var(--border);
+  mask-image: repeating-linear-gradient(90deg, black 0 8px, transparent 8px 10px);
+}
+.startup-track::before {
+  display: block; content: ""; height: 100%; background: var(--accent);
+  transform-origin: left; animation: startup-line 540ms 60ms ease-out both;
+}
+.is-entering :is(#panel, #theme-switcher, #pixel-companion) {
+  animation: reveal-panel 900ms ease both;
+}
+@keyframes startup {
+  0%, 90%, 100% { opacity: 0; }
+  15%, 68% { opacity: 1; }
+}
+@keyframes startup-line { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes reveal-panel { 0%, 73% { opacity: 0; } 100% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .login-transition { display: none; }
+  .is-entering :is(#panel, #theme-switcher, #pixel-companion) { animation: none; }
+}
 
 /* Workspace and navigation */
 #panel {

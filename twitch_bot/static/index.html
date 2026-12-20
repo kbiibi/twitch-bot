@@ -1,21 +1,23 @@
 <!doctype html>
 <html lang="ru">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KbiibiiisiBot — Fluttershy edition</title><script src="/assets/site-theme.js"></script><link rel="stylesheet" href="/assets/style.css"><link rel="stylesheet" href="/assets/twilight.css"><script defer src="/assets/login-transition.js"></script><script defer src="/assets/app.js"></script><script defer src="/assets/library.js"></script><script defer src="/assets/chat.js"></script><link rel="stylesheet" href="/assets/notebook.css"><script defer src="/assets/notebook.js"></script><link rel="stylesheet" href="/assets/pet-affection.css"><script defer src="/assets/pet-affection.js"></script><script defer src="/assets/panel-extras.js"></script><script defer src="/assets/desktop-pony-engine.js"></script><script defer src="/assets/companion-motion.js"></script><script defer src="/assets/companion-audio.js"></script><script defer src="/assets/companion.js"></script><link rel="stylesheet" href="/assets/control-room.css"><link rel="stylesheet" href="/assets/companion.css"><link rel="stylesheet" href="/assets/site-theme.css"><link rel="stylesheet" href="/assets/balloon-game.css"><script defer src="/assets/balloon-game.js"></script>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KbiibiiisiBot — Fluttershy edition</title><script src="/assets/site-theme.js"></script><link rel="stylesheet" href="/assets/style.css"><link rel="stylesheet" href="/assets/twilight.css"><script defer src="/assets/login-transition.js"></script><script defer src="/assets/app.js"></script><script defer src="/assets/library.js"></script><script defer src="/assets/chat.js"></script><link rel="stylesheet" href="/assets/notebook.css"><script defer src="/assets/notebook.js"></script><script defer src="/assets/panel-extras.js"></script><script defer src="/assets/desktop-pony-engine.js"></script><script defer src="/assets/companion-motion.js"></script><script defer src="/assets/companion-audio.js"></script><script defer src="/assets/companion.js"></script><link rel="stylesheet" href="/assets/control-room.css"><link rel="stylesheet" href="/assets/companion.css"><link rel="stylesheet" href="/assets/site-theme.css"><link rel="stylesheet" href="/assets/balloon-game.css"><script defer src="/assets/balloon-game.js"></script>
 <link rel="icon" type="image/svg+xml" href="/assets/mark-1.svg">
 <link rel="stylesheet" href="/assets/panel-polish.css">
 <script defer src="/assets/terminal.js"></script>
 </head>
 <body>
 <canvas id="linework" aria-hidden="true"></canvas>
-<section id="login" class="login">
+<section id="login" class="login" hidden>
   <header class="masthead">
     <div class="brand" role="img" aria-label="KbiibiiisiBot">
       <img class="brand-mark" src="/assets/mark-1.svg" width="34" height="34" alt="">
       <span aria-hidden="true"><span class="brand-name">KbiibiiisiBot</span><span class="cursor">_</span></span>
     </div>
-    <img class="login-companions" src="/assets/fluttershy-angel-login.png" alt="Флаттершай и кролик Энджел" width="736" height="286">
   </header>
   <form id="login-form" class="login-card">
+    <div class="login-portrait">
+      <img class="login-companions" loading="lazy" src="/assets/fluttershy-angel-login.png" alt="Флаттершай и кролик Энджел" width="736" height="286">
+    </div>
     <div class="prompt">~/login</div>
     <h1><span id="login-heading">Вход в панель</span><span class="cursor" aria-hidden="true">_</span></h1>
     <div class="login-fields">
@@ -67,7 +69,7 @@
   <main>
 <section id="dashboard" class="page">
 <div class="page-heading"><div><span class="prompt">~/dashboard</span><h1>Обзор<span class="cursor" aria-hidden="true">_</span></h1><p>Управление командами и чатом Twitch.</p></div></div>
-<div class="dashboard-hero-shell"><div class="hero"><div class="hero-copy"><span class="eyebrow">Заботливые и добрые помощники в чате</span><h2 id="hero-title">Флаттершай &amp; Штрих заботятся о чатике.</h2><p id="hero-description">Немного доброты, щепотка магии — и всё для уютного стрима.</p><div class="hero-status"><span class="live-dot"></span><span id="bot-label">Включён</span></div></div><button type="button" class="fluttershy-pet" aria-label="Погладить Флаттершай" title="Погладь Флаттершай курсором или нажми"><img class="sleeping-fluttershy" src="/assets/fluttershy-sleeping-cutout.png" alt="Спящая Флаттершай" width="330" height="110"><span class="pet-caption" aria-hidden="true">Флаттершай довольна ♡</span></button><span id="pet-feedback" class="sr-only" role="status" aria-live="polite"></span><div class="twilight-orbit" aria-hidden="true"><span>✦</span></div><span class="hero-sparkle sparkle-one" aria-hidden="true">✧</span><span class="hero-sparkle sparkle-two" aria-hidden="true">✦</span><span class="hero-signature" aria-hidden="true">friendship is magic ✦</span></div>
+<div class="dashboard-hero-shell"><div class="hero"><div class="hero-copy"><span class="eyebrow">Заботливые и добрые помощники в чате</span><h2 id="hero-title">Флаттершай &amp; Штрих заботятся о чатике.</h2><p id="hero-description">Немного доброты, щепотка магии — и всё для уютного стрима.</p><div class="hero-status"><span class="live-dot"></span><span id="bot-label">Включён</span></div></div><button type="button" class="fluttershy-pet" aria-label="Вызвать питомца Флаттершай тройным нажатием"><img class="sleeping-fluttershy" src="/assets/fluttershy-sleeping-cutout.png" alt="Спящая Флаттершай" width="330" height="110"></button><div class="twilight-orbit" aria-hidden="true"><span>✦</span></div><span class="hero-sparkle sparkle-one" aria-hidden="true">✧</span><span class="hero-sparkle sparkle-two" aria-hidden="true">✦</span><span class="hero-signature" aria-hidden="true">friendship is magic ✦</span></div>
 </div>
 <div class="stats"><article><small>Всего команд</small><strong id="total">0</strong><p>Встроенные и свои</p></article><article><small>Активные команды</small><strong id="active">0</strong><p>Готовы к использованию</p></article><article><small>Свои команды</small><strong id="custom-total">0</strong><p>Созданы для твоего канала</p></article></div>
 <div class="section-heading"><h2>Управление ботом</h2><span class="muted">Изменения сохраняются автоматически</span></div>
@@ -197,6 +199,11 @@
 <dialog id="actor-dialog"><form id="actor-form"><div class="dialog-heading"><div><span class="eyebrow">MODERATION LOG</span><h2>Подпись в поле «Кто»</h2></div><button type="button" id="close-actor" class="text-button" aria-label="Закрыть">✕</button></div><label>Никнейм<input id="actor-label" required maxlength="25" autocomplete="off" placeholder="kbiibiiisi" pattern="[a-zA-Z0-9_]{1,25}"></label><p>Изменится только подпись этой записи.</p><p id="actor-error" role="alert"></p><div class="dialog-footer"><button type="button" id="cancel-actor" class="secondary">Отмена</button><button class="primary">Сохранить</button></div></form></dialog>
 <section id="theme-switcher" aria-label="Оформление сайта"><button type="button" id="theme-toggle" aria-expanded="false" aria-controls="theme-options" aria-label="Сменить стиль сайта"><span aria-hidden="true">✦</span><span>Стиль · <span id="theme-current">Флаттершай</span></span><span class="theme-chevron" aria-hidden="true">⌃</span></button><div id="theme-options" hidden><h2>Твоя маленькая магия</h2><p>Оформление сохраняется в этом браузере.</p><button type="button" data-site-theme-choice="fluttershy" aria-pressed="true"><span class="theme-swatch fluttershy" aria-hidden="true"></span><span class="theme-choice-copy">Флаттершай<small>Тепло и немного доброты</small></span></button><button type="button" data-site-theme-choice="twilight" aria-pressed="false"><span class="theme-swatch twilight" aria-hidden="true"></span><span class="theme-choice-copy">Твайлайт<small>Звёзды, дружба и магия</small></span></button>
 <button type="button" data-site-theme-choice="starlight" aria-pressed="false"><span class="theme-swatch starlight" aria-hidden="true"></span><span class="theme-choice-copy">Старлайт Глиммер<small>Бирюза и сиреневая магия</small></span></button></div></section>
-<div id="login-transition" class="login-transition" aria-hidden="true" hidden><img src="/assets/fluttershy-stamp.gif" alt="" width="101" height="57"></div>
+<div id="login-transition" class="login-transition" aria-hidden="true" hidden>
+  <div class="startup-prompt">
+    <span class="startup-path"></span><span class="cursor">_</span>
+    <div class="startup-track"></div>
+  </div>
+</div>
 <div id="toast" role="status" hidden></div>
 </body></html>

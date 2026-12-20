@@ -58,6 +58,11 @@
   }
   window.addEventListener('languagechange', localize);
   motion.addEventListener('change', localize);
+  // Wait for the session check so a restored panel never flashes the login form.
+  new MutationObserver(() => {
+    if (!login.hidden) localize();
+    else clearTimeout(typingTimer);
+  }).observe(login, {attributes: true, attributeFilter: ['hidden']});
   localize();
 
   const marks = document.querySelectorAll('.brand-mark');
