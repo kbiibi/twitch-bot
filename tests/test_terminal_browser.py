@@ -9,9 +9,9 @@ async def test_background_and_local_fonts_survive_theme_changes_and_resize(extra
         const ready = Array.from(document.fonts).filter(font => font.status === 'loaded');
         return ['Inter','IBM Plex Mono'].every(name => ready.some(font => font.family.includes(name)));
     }""")
-    assert await page.locator('#dashboard .cursor').evaluate(
-        'cursor => getComputedStyle(cursor).animationName'
-    ) == 'none'
+    assert await page.locator('.cursor').count() == 0
+    assert await page.locator('#dashboard h1').inner_text() == 'Обзор'
+    assert all(not title.endswith('_') for title in await page.locator('.page h1').all_text_contents())
     assert await page.locator('#linework').evaluate(
         'canvas => getComputedStyle(canvas).pointerEvents'
     ) == 'none'
@@ -55,33 +55,36 @@ async def test_login_localization_motion_and_favicon(extras_page):
             Object.defineProperty(navigator, 'language', {configurable: true, value: language});
             window.dispatchEvent(new Event('languagechange'));
         }""", language)
-        assert await page.locator('#login-heading').inner_text() == label
+        assert await page.locator('#login h1').inner_text() == label
     assert await page.evaluate("getComputedStyle(document.body).backgroundColor") == 'rgb(5, 5, 6)'
     await page.emulate_media(reduced_motion='no-preference')
-    await page.wait_for_function("""() => {
-        const logo = document.querySelector('#login .brand-mark');
-        return !logo.src.endsWith('mark-1.svg') &&
-               logo.src === document.querySelector('link[rel=icon]').href && logo.naturalWidth > 0;
-    }""")
-    await page.emulate_media(reduced_motion='reduce')
-    await page.locator('#login .brand-mark[src$="mark-1.svg"]').wait_for(state='visible')
-    assert await page.locator('#login .brand-name').inner_text() == 'KbiibiiisiBot'
+    icon = '/assets/starlight-logo.png'
+    assert await page.locator('link[rel=icon]').get_attribute('href') == icon
+    for root in ('#login', '#panel'):
+        logo = page.locator(root + ' .brand-mark')
+        assert await logo.get_attribute('src') == icon
+        await logo.evaluate('img => img.decode()')
+        assert await logo.evaluate('img => img.naturalWidth === img.naturalHeight && img.naturalWidth >= 64')
+        assert (await page.locator(root + ' .brand').text_content()).strip() == 'KbiibiiisiBot'
 
 
-async def test_hidden_tab_restores_current_theme_title(extras_page):
+async def test_tab_and_header_keep_the_bot_name_when_hidden_or_switching_themes(extras_page):
     page = extras_page
     await page.emulate_media(reduced_motion='no-preference')
+    assert await page.title() == 'KbiibiiisiBot'
     await page.evaluate("""() => {
         Object.defineProperty(document, 'hidden', {configurable: true, value: true});
         document.dispatchEvent(new Event('visibilitychange'));
-        SiteTheme.apply('twilight');
     }""")
-    assert 3 <= len(await page.title()) <= 5
+    for theme in ('starlight', 'twilight', 'fluttershy'):
+        await page.evaluate('name => SiteTheme.apply(name)', theme)
+        assert await page.title() == 'KbiibiiisiBot'
     await page.evaluate("""() => {
         delete document.hidden;
         document.dispatchEvent(new Event('visibilitychange'));
     }""")
-    assert 'Twilight Sparkle' in await page.title()
+    assert await page.title() == 'KbiibiiisiBot'
+    assert await page.locator('#panel .brand').inner_text() == 'KbiibiiisiBot'
 
 
 async def test_reload_transition_uses_current_route_and_can_be_skipped(extras_page):
@@ -95,7 +98,7 @@ async def test_reload_transition_uses_current_route_and_can_be_skipped(extras_pa
     await page.emulate_media(reduced_motion='no-preference')
     await page.reload(wait_until='domcontentloaded')
     await overlay.wait_for(state='visible')
-    assert await overlay.locator('.startup-path').inner_text() == '~/commands'
+    assert (await overlay.inner_text()).strip() == '~/commands'
     await page.keyboard.press('Escape')
     assert await overlay.is_hidden()
     assert await page.locator('#panel').evaluate('panel => !panel.inert')

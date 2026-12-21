@@ -3,15 +3,15 @@
 (() => {
   const root=document.documentElement,key='site-theme:v1';
   const themes={
-    fluttershy:{name:'Флаттершай',edition:'Fluttershy',eyebrow:'A LITTLE KINDNESS',footer:'С добротой к каждому зрителю.',
+    fluttershy:{name:'Флаттершай',eyebrow:'A LITTLE KINDNESS',footer:'С добротой к каждому зрителю.',
       title:'Флаттершай & Штрих заботятся о чатике.',rest:'Флаттершай отдыхает',description:'Немного доброты, щепотка магии — и всё для уютного стрима. Твои команды всегда под рукой.',
       login:'/assets/fluttershy-angel-login.png',loginAlt:'Флаттершай и кролик Энджел',loginWidth:736,loginHeight:286,
       hero:'/assets/fluttershy-sleeping-cutout.png',heroAlt:'Спящая Флаттершай',heroWidth:330,heroHeight:110},
-    starlight:{name:'Старлайт Глиммер',edition:'Starlight Glimmer',eyebrow:'STARLIGHT GLIMMER',footer:'С дружбой от Старлайт.',
+    starlight:{name:'Старлайт Глиммер',eyebrow:'STARLIGHT GLIMMER',footer:'С дружбой от Старлайт.',
       title:'Старлайт Глиммер заботится о чатике.',rest:'Старлайт Глиммер отдыхает',description:'Команды, заметки и немного магии для твоего стрима.',
       login:'/assets/starlight-sleep.webp',loginAlt:'Спящая Старлайт Глиммер',loginWidth:620,loginHeight:376,
-      hero:'/assets/starlight-rest-cutout.png',heroAlt:'Старлайт Глиммер лежит боком',heroWidth:640,heroHeight:387},
-    twilight:{name:'Твайлайт',edition:'Twilight Sparkle',eyebrow:'A LITTLE MAGIC',footer:'Немного магии в каждом сообщении.',
+      hero:'/assets/starlight-sketch.webp',heroAlt:'Старлайт Глиммер лежит, скрестив копыта',heroWidth:768,heroHeight:512},
+    twilight:{name:'Твайлайт',eyebrow:'A LITTLE MAGIC',footer:'Немного магии в каждом сообщении.',
       title:'Твайлайт заботится о чатике.',rest:'Твайлайт отдыхает',description:'Немного дружбы, щепотка магии — и всё для твоего стрима. Команды и заметки всегда под рукой.',
       login:'/assets/twilight-login-cutout.png',loginAlt:'Твайлайт со слезами под глазами',loginWidth:1320,loginHeight:1191,
       hero:'/assets/twilight-rest-cutout.png',heroAlt:'Твайлайт закрылась копытами',heroWidth:1606,heroHeight:979}
@@ -27,35 +27,10 @@
     if(alt!==undefined)node.alt=alt;
     if(width){node.width=width;node.height=height;}
   }
-  const motion=matchMedia('(prefers-reduced-motion: reduce)');
-  let titleTimer;
-  function setTitle(){
-    document.title='KbiibiiisiBot — '+themes[current].edition+' edition';
-  }
-  function animateTitle(){
-    clearInterval(titleTimer);
-    titleTimer=null;
-    if(!document.hidden || motion.matches){
-      setTitle();
-      return;
-    }
-    const symbols='&?~"№%^*@#$';
-    function scramble(){
-      const length=3+Math.floor(Math.random()*3);
-      document.title=Array.from({length},()=>symbols[Math.floor(Math.random()*symbols.length)]).join('');
-    }
-    scramble();
-    // Allow the browser to throttle this decorative effect on hidden tabs.
-    titleTimer=setInterval(scramble,250);
-  }
-  document.addEventListener('visibilitychange',animateTitle);
-  motion.addEventListener('change',animateTitle);
-  animateTitle();
 
   function render(options={}){
     if(typeof options.enabled==='boolean')enabled=options.enabled;
     const theme=themes[current];
-    if(!titleTimer)setTitle();
     text('#hero-title',enabled?theme.title:theme.rest);
     text('#hero-description',enabled?theme.description:'Чат-команды на паузе. Включи бота, когда будешь готов вернуться к стриму.');
     text('footer>span:first-child','♡   '+theme.eyebrow);

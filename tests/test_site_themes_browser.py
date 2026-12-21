@@ -131,7 +131,7 @@ async def test_theme_cutouts_have_transparency_and_twilight_stamp_retains_its_fr
     import struct
     page=extras_page
     for name in ('twilight-login-cutout.png','twilight-rest-cutout.png',
-                 'starlight-sleep.webp','starlight-popcorn.gif','starlight-rest-cutout.png'):
+                 'starlight-sleep.webp','starlight-popcorn.gif','starlight-sketch.webp','starlight-logo.png'):
         alpha=await page.evaluate('''async name=>{
             const image=new Image();image.src='/assets/'+name;await image.decode();
             const canvas=document.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
@@ -244,7 +244,7 @@ async def test_starlight_login_art_transition_and_dashboard(extras_page):
     assert not await page.locator('#panel').evaluate('panel => panel.inert')
     hero = page.locator('.sleeping-fluttershy')
     await hero.evaluate('im => im.decode()')
-    assert await hero.get_attribute('src') == '/assets/starlight-rest-cutout.png'
+    assert await hero.get_attribute('src') == '/assets/starlight-sketch.webp'
     for width in (390, 1440):
         await page.set_viewport_size({'width': width, 'height': 900})
         await choose_theme(page, 'twilight')

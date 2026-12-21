@@ -40,14 +40,10 @@ h1, .login-card h1, .page-heading h1 {
   letter-spacing: 0; margin: 0;
 }
 h2 { font-size: 17px; }
-.cursor { color: var(--accent); }
-.emote { color: var(--signal); }
 @media (prefers-reduced-motion: no-preference) {
-  .cursor { animation: blink 1s steps(1) infinite; }
   .brand-mark { transition: transform .25s cubic-bezier(.34,1.56,.64,1); }
   .brand:hover .brand-mark { transform: rotate(-10deg) scale(1.12); }
 }
-@keyframes blink { 50% { opacity: 0; } }
 .prompt, .eyebrow, .login-note { font: 400 .8rem/1.5 var(--mono); color: var(--muted); }
 .prompt { display: block; }
 .masthead {
@@ -230,6 +226,8 @@ html[data-site-theme] .control-icon { background: none; color: var(--accent); wi
 
 /* Common controls, command editor and log */
 :focus-visible, .switch input:focus-visible+span { outline: 2px solid var(--accent); outline-offset: 3px; }
+/* The transition focuses the page heading to announce the route to screen readers. */
+.page-heading h1[tabindex="-1"]:focus { outline: none; }
 html[data-site-theme] .primary, html[data-site-theme] #chat .primary {
   background: var(--accent); color: var(--bg); border: 1px solid var(--accent);
   font: 500 13px/1.5 var(--mono); border-radius: 5px; padding: 9px 16px; box-shadow: none;
