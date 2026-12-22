@@ -10,14 +10,15 @@
     if (document.hidden || motion.matches) return;
     const page = panel.querySelector('.page:not([hidden])');
     overlay.querySelector('.startup-path').textContent = '~/' + page.id;
-    const artwork = document.documentElement.dataset.siteTheme === 'starlight' ? new Image(560, 516) : null;
+    const artwork = document.documentElement.dataset.siteTheme === 'starlight' ? new Image(458, 280) : null;
     if (artwork) {
       artwork.className = 'startup-art';
       artwork.alt = '';
-      artwork.src = '/assets/starlight-popcorn.gif';
+      artwork.src = '/assets/starlight-trixie.gif';
       overlay.querySelector('.startup-prompt').prepend(artwork);
     }
-    const duration = artwork ? 1500 : 900;
+    // Let the 3.81 s scene finish before fading into the panel.
+    const duration = artwork ? 4000 : 900;
     document.body.style.setProperty('--startup-duration', duration + 'ms');
     const previousInert = panel.inert;
     panel.inert = true;
@@ -49,6 +50,7 @@
       overlay.addEventListener('animationend', event => {
         if (event.target === overlay) finish();
       }, options);
+      artwork?.addEventListener('error', finish, options);
       overlay.addEventListener('pointerdown', finish, options);
       document.addEventListener('keydown', finish, options);
       document.addEventListener('visibilitychange', finish, options);

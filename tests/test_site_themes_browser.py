@@ -131,7 +131,7 @@ async def test_theme_cutouts_have_transparency_and_twilight_stamp_retains_its_fr
     import struct
     page=extras_page
     for name in ('twilight-login-cutout.png','twilight-rest-cutout.png',
-                 'starlight-sleep.webp','starlight-popcorn.gif','starlight-sketch.webp','starlight-logo.png'):
+                 'starlight-sleep.webp','starlight-trixie.gif','starlight-sketch.webp','starlight-logo.png'):
         alpha=await page.evaluate('''async name=>{
             const image=new Image();image.src='/assets/'+name;await image.decode();
             const canvas=document.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
@@ -228,13 +228,16 @@ async def test_starlight_login_art_transition_and_dashboard(extras_page):
     await overlay.wait_for(state='visible')
     assert await overlay.locator('.startup-path').inner_text() == '~/dashboard'
     artwork = overlay.locator('.startup-art')
-    assert await artwork.get_attribute('src') == '/assets/starlight-popcorn.gif'
+    assert await artwork.get_attribute('src') == '/assets/starlight-trixie.gif'
     await artwork.evaluate('im => im.decode()')
     art_box = await artwork.bounding_box()
     path_box = await overlay.locator('.startup-path').bounding_box()
+    assert await artwork.evaluate('im => [im.naturalWidth, im.naturalHeight]') == [458, 280]
+    assert 0 <= art_box['x'] and art_box['x'] + art_box['width'] <= width
     assert abs(art_box['x'] + art_box['width'] / 2 - width / 2) < 1
     assert 0 <= art_box['y'] < art_box['y'] + art_box['height'] < path_box['y']
-    await overlay.wait_for(state='hidden', timeout=2500)
+    assert await overlay.evaluate('el => getComputedStyle(el).animationDuration') == '4s'
+    await overlay.wait_for(state='hidden', timeout=5000)
     assert await artwork.count() == 0
     await page.reload(wait_until='domcontentloaded')
     await artwork.wait_for(state='visible')
@@ -253,3 +256,27 @@ async def test_starlight_login_art_transition_and_dashboard(extras_page):
         box = await hero.bounding_box()
         assert abs(box['width'] - reference['width']) <= 1
         assert abs(box['height'] - reference['height']) <= 1
+
+
+async def test_starlight_startup_skips_motion_and_recovers_from_missing_gif(extras_page):
+    page = extras_page
+    await choose_theme(page, 'starlight')
+    requests = []
+
+    async def missing_gif(route):
+        requests.append(route.request.url)
+        await route.abort()
+
+    await page.route('**/starlight-trixie.gif', missing_gif)
+    await page.reload()
+    await page.locator('#panel').wait_for(state='visible')
+    assert not requests
+    await page.emulate_media(reduced_motion='no-preference')
+    async with page.expect_event('requestfailed', lambda req: req.url.endswith('/starlight-trixie.gif')):
+        await page.reload(wait_until='domcontentloaded')
+    await page.wait_for_function(
+        """() => document.querySelector('#login-transition').hidden
+            && !document.querySelector('#panel').inert""",
+        timeout=1500,
+    )
+    assert await page.locator('.startup-art').count() == 0
