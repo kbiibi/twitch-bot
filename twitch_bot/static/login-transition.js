@@ -14,7 +14,8 @@
     if (artwork) {
       artwork.className = 'startup-art';
       artwork.alt = '';
-      artwork.src = '/assets/starlight-trixie.svg';
+      // A cached single-play WebP can remain on its last frame after logout.
+      artwork.src = '/assets/starlight-trixie.webp?play=' + Date.now();
       overlay.querySelector('.startup-prompt').prepend(artwork);
     }
     // Let the 3.81 s scene finish before fading into the panel.
