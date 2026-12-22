@@ -131,7 +131,7 @@ async def test_theme_cutouts_have_transparency_and_twilight_stamp_retains_its_fr
     import struct
     page=extras_page
     for name in ('twilight-login-cutout.png','twilight-rest-cutout.png',
-                 'starlight-sleep.webp','starlight-trixie.webp','starlight-sketch.webp','starlight-logo.png'):
+                 'starlight-sleep.webp','starlight-popcorn.gif','starlight-sketch.webp','starlight-logo.png'):
         alpha=await page.evaluate('''async name=>{
             const image=new Image();image.src='/assets/'+name;await image.decode();
             const canvas=document.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
@@ -229,15 +229,15 @@ async def test_starlight_login_art_transition_and_dashboard(extras_page):
     assert await overlay.locator('.startup-path').inner_text() == '~/dashboard'
     artwork = overlay.locator('.startup-art')
     first_play = await artwork.get_attribute('src')
-    assert first_play.split('?')[0] == '/assets/starlight-trixie.webp'
+    assert first_play.split('?')[0] == '/assets/starlight-popcorn.gif'
     await artwork.evaluate('im => im.decode()')
     art_box = await artwork.bounding_box()
     path_box = await overlay.locator('.startup-path').bounding_box()
-    assert await artwork.evaluate('im => [im.naturalWidth, im.naturalHeight]') == [458, 280]
+    assert await artwork.evaluate('im => [im.naturalWidth, im.naturalHeight]') == [560, 516]
     assert 0 <= art_box['x'] and art_box['x'] + art_box['width'] <= width
     assert abs(art_box['x'] + art_box['width'] / 2 - width / 2) < 1
     assert 0 <= art_box['y'] < art_box['y'] + art_box['height'] < path_box['y']
-    assert await overlay.evaluate('el => getComputedStyle(el).animationDuration') == '4s'
+    assert await overlay.evaluate('el => getComputedStyle(el).animationDuration') == '1.5s'
     await overlay.wait_for(state='hidden', timeout=5000)
     assert await artwork.count() == 0
     # A second login in this tab must not reuse a completed single-play animation.
@@ -273,12 +273,12 @@ async def test_starlight_startup_skips_motion_and_recovers_from_missing_artwork(
         requests.append(route.request.url)
         await route.abort()
 
-    await page.route('**/starlight-trixie.webp*', missing_artwork)
+    await page.route('**/starlight-popcorn.gif*', missing_artwork)
     await page.reload()
     await page.locator('#panel').wait_for(state='visible')
     assert not requests
     await page.emulate_media(reduced_motion='no-preference')
-    async with page.expect_event('requestfailed', lambda req: req.url.split('?')[0].endswith('/starlight-trixie.webp')):
+    async with page.expect_event('requestfailed', lambda req: req.url.split('?')[0].endswith('/starlight-popcorn.gif')):
         await page.reload(wait_until='domcontentloaded')
     await page.wait_for_function(
         """() => document.querySelector('#login-transition').hidden
@@ -286,53 +286,3 @@ async def test_starlight_startup_skips_motion_and_recovers_from_missing_artwork(
         timeout=1500,
     )
     assert await page.locator('.startup-art').count() == 0
-
-
-async def test_starlight_scene_keeps_gif_timing_and_expressions(extras_page):
-    # Decode frames directly so the checks don't depend on the display refresh rate.
-    frames = await extras_page.evaluate("""async () => {
-        const response = await fetch('/assets/starlight-trixie.webp');
-        const decoder = new ImageDecoder({type: 'image/webp', data: await response.arrayBuffer()});
-        await decoder.tracks.ready;
-        const canvas = new OffscreenCanvas(458, 280);
-        const ctx = canvas.getContext('2d', {willReadFrequently: true});
-        const frames = [];
-        function count(x, y, w, h, match) {
-            const pixels = ctx.getImageData(x, y, w, h).data;
-            let hits = 0;
-            for (let i = 0; i < pixels.length; i += 4) {
-                if (match(pixels[i], pixels[i+1], pixels[i+2])) hits++;
-            }
-            return hits;
-        }
-        const ink = (r,g,b) => r > 190 && g > 186 && b > 169;
-        const pink = (r,g,b) => r > 219 && g < 197 && b > g + 18 && r > b + 22;
-        // The small eyelid rises above its usual position for a few frames.
-        const lidY = [187,187,174,166,165,171,171,175,176,173,164,164,159,157,160,169,169,186];
-        for (let frameIndex = 0; frameIndex < decoder.tracks.selectedTrack.frameCount; frameIndex++) {
-            const {image} = await decoder.decode({frameIndex});
-            ctx.clearRect(0, 0, 458, 280);
-            ctx.drawImage(image, 0, 0);
-            const y = lidY[frameIndex - 80];
-            frames.push({
-                duration: image.duration / 1000,
-                singing: count(116, 94, 70, 42, pink) > 0,
-                tail: count(15, 155, 32, 42, ink),
-                farEye: count(254, 168, 25, 37, ink),
-                lid: y === undefined || count(264, y - 1, 7, 4, ink) > 4,
-                nearEye: count(292, 158, 51, 44, ink),
-            });
-            image.close();
-        }
-        decoder.close();
-        return frames;
-    }""")
-    # These intervals and the final 40 ms hold come from the supplied GIF.
-    assert [f['duration'] for f in frames] == [30, 40, 30] * 37 + [30, 40, 40]
-    singing = [(5, 22), (53, 57), (60, 67), (73, 74), (78, 84), (88, 92)]
-    for index, frame in enumerate(frames):
-        assert frame['singing'] == any(start <= index <= end for start, end in singing), index
-        assert frame['tail'] > 85, index
-        if 80 <= index < 98:  # Trixie turns left during the wave.
-            assert frame['lid'], index
-            assert frame['farEye'] > 120 and frame['nearEye'] > 175, index
