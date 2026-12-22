@@ -1,5 +1,6 @@
 """Character themes use the local panel; no Twitch connection or browser login."""
 from pathlib import Path
+from urllib.parse import urljoin
 
 from test_panel_extras_browser import extras_page
 
@@ -131,7 +132,7 @@ async def test_theme_cutouts_have_transparency_and_twilight_stamp_retains_its_fr
     import struct
     page=extras_page
     for name in ('twilight-login-cutout.png','twilight-rest-cutout.png',
-                 'starlight-sleep.webp','starlight-trixie.gif','starlight-sketch.webp','starlight-logo.png'):
+                 'starlight-sleep.webp','starlight-trixie.svg','starlight-sketch.webp','starlight-logo.png'):
         alpha=await page.evaluate('''async name=>{
             const image=new Image();image.src='/assets/'+name;await image.decode();
             const canvas=document.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
@@ -228,7 +229,7 @@ async def test_starlight_login_art_transition_and_dashboard(extras_page):
     await overlay.wait_for(state='visible')
     assert await overlay.locator('.startup-path').inner_text() == '~/dashboard'
     artwork = overlay.locator('.startup-art')
-    assert await artwork.get_attribute('src') == '/assets/starlight-trixie.gif'
+    assert await artwork.get_attribute('src') == '/assets/starlight-trixie.svg'
     await artwork.evaluate('im => im.decode()')
     art_box = await artwork.bounding_box()
     path_box = await overlay.locator('.startup-path').bounding_box()
@@ -258,21 +259,21 @@ async def test_starlight_login_art_transition_and_dashboard(extras_page):
         assert abs(box['height'] - reference['height']) <= 1
 
 
-async def test_starlight_startup_skips_motion_and_recovers_from_missing_gif(extras_page):
+async def test_starlight_startup_skips_motion_and_recovers_from_missing_artwork(extras_page):
     page = extras_page
     await choose_theme(page, 'starlight')
     requests = []
 
-    async def missing_gif(route):
+    async def missing_artwork(route):
         requests.append(route.request.url)
         await route.abort()
 
-    await page.route('**/starlight-trixie.gif', missing_gif)
+    await page.route('**/starlight-trixie.svg', missing_artwork)
     await page.reload()
     await page.locator('#panel').wait_for(state='visible')
     assert not requests
     await page.emulate_media(reduced_motion='no-preference')
-    async with page.expect_event('requestfailed', lambda req: req.url.endswith('/starlight-trixie.gif')):
+    async with page.expect_event('requestfailed', lambda req: req.url.endswith('/starlight-trixie.svg')):
         await page.reload(wait_until='domcontentloaded')
     await page.wait_for_function(
         """() => document.querySelector('#login-transition').hidden
@@ -280,3 +281,38 @@ async def test_starlight_startup_skips_motion_and_recovers_from_missing_gif(extr
         timeout=1500,
     )
     assert await page.locator('.startup-art').count() == 0
+
+
+async def test_starlight_wave_keeps_tail_and_eyelids_visible(extras_page):
+    page = extras_page
+    await page.goto(urljoin(page.url, '/assets/starlight-trixie.svg'))
+    # Seek the SVG timeline so this check is independent of browser frame rate.
+    hidden = await page.evaluate("""() => {
+        const scene = document.documentElement;
+        scene.pauseAnimations();
+        const hidden = [];
+        function checkOutline(id, start, end) {
+            const group = document.getElementById(id);
+            const contour = group.querySelector('path');
+            const length = contour.getTotalLength();
+            const transform = contour.getScreenCTM();
+            for (let n = start; n <= end; n++) {
+                const point = contour.getPointAtLength(length * n / 20).matrixTransform(transform);
+                if (!group.contains(document.elementFromPoint(point.x, point.y))) {
+                    hidden.push({id, time: scene.getCurrentTime(), n});
+                    break;
+                }
+            }
+        }
+        for (let frame = 0; frame < 114; frame++) {
+            scene.setCurrentTime((frame + 0.5) * 3.81 / 114);
+            // The lower half of the tail is intentionally behind the wagon.
+            checkOutline('starlight-tail', 2, 8);
+            if (frame >= 80 && frame < 98) {
+                checkOutline('trixie-far-eye', 0, 20);
+                checkOutline('trixie-near-eye', 0, 20);
+            }
+        }
+        return hidden;
+    }""")
+    assert not hidden

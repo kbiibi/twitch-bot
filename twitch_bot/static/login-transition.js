@@ -14,7 +14,7 @@
     if (artwork) {
       artwork.className = 'startup-art';
       artwork.alt = '';
-      artwork.src = '/assets/starlight-trixie.gif';
+      artwork.src = '/assets/starlight-trixie.svg';
       overlay.querySelector('.startup-prompt').prepend(artwork);
     }
     // Let the 3.81 s scene finish before fading into the panel.
