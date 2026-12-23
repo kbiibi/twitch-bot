@@ -111,28 +111,38 @@ html[data-site-theme] #login {
 .startup-prompt {
   width: min(230px,75vw); font: 500 18px/1.5 var(--mono); text-align: center;
 }
+.login-transition:has(.startup-art) { animation-name: startup-scene; }
+.startup-prompt:has(.startup-art) { width: min(348px, 90vw); }
 .startup-art {
-  display: block; width: min(224px, 60vw, 46svh); height: auto;
+  display: block; width: min(100%, 68svh); height: auto;
   margin: 0 auto clamp(12px, 3svh, 24px);
+  animation: reveal-panel 140ms ease both;
 }
 .startup-path::before { content: "> "; color: var(--accent); }
 .startup-track {
-  margin-top: 18px; height: 4px; background: var(--border);
+  width: min(230px, 75vw); margin: 18px auto 0; height: 4px; background: var(--border);
   mask-image: repeating-linear-gradient(90deg, black 0 8px, transparent 8px 10px);
 }
 .startup-track::before {
   display: block; content: ""; height: 100%; background: var(--accent);
-  transform-origin: left; animation: startup-line calc(var(--startup-duration) * .6) 60ms ease-out both;
+  transform-origin: left; animation: startup-line calc(var(--startup-duration) - 360ms) 60ms ease-out both;
 }
+.startup-prompt:has(.startup-art) .startup-track::before { animation-timing-function: linear; }
 .is-entering :is(#panel, #theme-switcher, #pixel-companion) {
-  animation: reveal-panel var(--startup-duration) ease both;
+  animation: reveal-panel 240ms calc(var(--startup-duration) - 240ms) ease both;
 }
+.is-loading-scene :is(.login-transition, .startup-art, #panel, #theme-switcher, #pixel-companion),
+.is-loading-scene .startup-track::before { animation-play-state: paused; }
 @keyframes startup {
   0%, 90%, 100% { opacity: 0; }
   10%, 75% { opacity: 1; }
 }
+@keyframes startup-scene {
+  0%, 95.25% { opacity: 1; }
+  100% { opacity: 0; }
+}
 @keyframes startup-line { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-@keyframes reveal-panel { 0%, 73% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes reveal-panel { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .login-transition { display: none; }
   .is-entering :is(#panel, #theme-switcher, #pixel-companion) { animation: none; }
