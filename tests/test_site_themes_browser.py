@@ -324,14 +324,20 @@ async def test_starlight_scene_keeps_gif_timing_expressions_and_mane_details(ext
         const canvas = new OffscreenCanvas(458, 280);
         const ctx = canvas.getContext('2d', {willReadFrequently: true});
         const frames = [];
-        function count(x, y, w, h, match) {
-            const pixels = ctx.getImageData(x, y, w, h).data;
-            let hits = 0;
-            for (let i = 0; i < pixels.length; i += 4) {
-                if (match(pixels[i], pixels[i+1], pixels[i+2])) hits++;
+        let pixels, previous;
+        function rowCounts(x, y, w, h, match) {
+            const rows = [];
+            for (let row = y; row < y + h; row++) {
+                let hits = 0;
+                const start = (row * canvas.width + x) * 4;
+                for (let i = start; i < start + w * 4; i += 4) {
+                    if (match(pixels[i], pixels[i+1], pixels[i+2])) hits++;
+                }
+                rows.push(hits);
             }
-            return hits;
+            return rows;
         }
+        const count = (...args) => rowCounts(...args).reduce((sum, n) => sum + n, 0);
         const ink = (r,g,b) => r > 190 && g > 186 && b > 169;
         const pink = (r,g,b) => r > 219 && g < 197 && b > g + 18 && r > b + 22;
         const mint = (r,g,b) => g > 155 && g > r + 44 && b > r + 26;
@@ -343,13 +349,20 @@ async def test_starlight_scene_keeps_gif_timing_expressions_and_mane_details(ext
             const {image} = await decoder.decode({frameIndex});
             ctx.clearRect(0, 0, 458, 280);
             ctx.drawImage(image, 0, 0);
+            pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+            const rgba = new Uint32Array(pixels.buffer);
             const y = lidY[frameIndex - 80];
             frames.push({
                 duration: image.duration / 1000,
+                held: frameIndex > 0 && rgba.every((pixel, i) => pixel === previous[i]),
                 singing: count(116, 94, 70, 42, pink) > 0,
                 tail: count(15, 155, 32, 42, ink),
                 tailShading: count(16, 144, 71, 61, violet),
                 mintStripe: count(82, 30, 61, 52, mint),
+                mintWidth: Math.min(...rowCounts(82, 38, 61, 34, mint)),
+                violetWidth: Math.min(...rowCounts(80, 35, 80, 31, violet)),
+                tailWidth: Math.min(...rowCounts(21, 156, 62, 29, violet)),
+                blueWidth: Math.min(...rowCounts(330, 123, 80, 75, blue)),
                 forelock: count(264, 57, 139, 92, blue),
                 curl: count(401, 148, 48, 81, blue),
                 neck: count(254, 177, 70, 78, blue),
@@ -357,6 +370,7 @@ async def test_starlight_scene_keeps_gif_timing_expressions_and_mane_details(ext
                 lid: y === undefined || count(264, y - 1, 7, 4, ink) > 4,
                 nearEye: count(292, 158, 51, 44, ink),
             });
+            previous = rgba;
             image.close();
         }
         decoder.close();
@@ -364,12 +378,21 @@ async def test_starlight_scene_keeps_gif_timing_expressions_and_mane_details(ext
     }""")
     # These intervals and the final 40 ms hold come from the supplied GIF.
     assert [f['duration'] for f in frames] == [30, 40, 30] * 37 + [30, 40, 40]
+    # The GIF holds these poses for two frames. Palette noise must not move any strokes.
+    assert [i - 1 for i, frame in enumerate(frames) if frame['held']] == [
+        1, 6, 11, 16, 21, 26, 31, 36, 41, 46, 51, 56, 61, 65, 70, 76, 80, 85, 90, 95, 100, 105, 110,
+    ]
     singing = [(5, 22), (53, 57), (60, 67), (73, 74), (78, 84), (88, 92)]
     for index, frame in enumerate(frames):
         assert frame['singing'] == any(start <= index <= end for start, end in singing), index
         assert frame['tail'] > 85, index
         # Allow motion within each crop, but catch a missing streak or a hollow outline.
         assert frame['tailShading'] > 340 and frame['mintStripe'] > 180, index
+        # A local gap can leave the total pixel count almost unchanged.
+        assert frame['mintWidth'] >= 2 and frame['violetWidth'] >= 3, index
+        assert frame['tailWidth'] >= 5, index
+        if 8 <= index < 48:  # Trixie's forelock falls beside the open eye.
+            assert frame['blueWidth'] >= 3, index
         if index < 6 or 49 <= index <= 78 or index >= 99:  # Trixie faces right.
             assert frame['forelock'] > 550, index
             assert frame['curl'] > 45 and frame['neck'] > 450, index
