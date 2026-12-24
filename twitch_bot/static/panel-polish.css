@@ -220,6 +220,7 @@ html[data-site-theme] .hero-status { padding: 0; border: 0; background: none; fo
 .control-card {
   background: var(--card); padding: 18px 22px; border-color: var(--border); border-radius: 6px;
 }
+#commands .control-card { margin-top: 24px; }
 .control-card h3 { font: 500 14px var(--mono); color: var(--text); }
 html[data-site-theme] .control-icon { background: none; color: var(--accent); width: 24px; height: 24px; }
 .directory-title { margin: 38px 0 0; }

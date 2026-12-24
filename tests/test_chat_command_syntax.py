@@ -20,10 +20,10 @@ def chat(tmp_path):
         yield store,service,api,bot,channel
 
 
-async def send(chat,content,*,mod=True,vip=False):
+async def send(chat,content,*,mod=True,vip=False,login=None):
     _,_,_,bot,channel=chat
     channel.send.reset_mock()
-    author=SimpleNamespace(id='12' if mod else '34',name='moderator' if mod else 'viewer',is_mod=mod,badges={'vip':'1'} if vip else {})
+    author=SimpleNamespace(id='12' if mod else '34',name=login or ('moderator' if mod else 'viewer'),is_mod=mod,badges={'vip':'1'} if vip else {})
     await StreamBot.event_message(bot,Message(content=content,author=author,channel=channel,tags={}))
     return [call.args[0] for call in channel.send.await_args_list]
 
@@ -308,3 +308,54 @@ async def test_failed_custom_pin_does_not_confirm_chain_or_count(chat):
     service.pinner.send_and_pin.assert_awaited_once_with("Новость 1")
     assert store.counter("анонс") == 0
     assert store.audit_entries()["entries"][0]["status"] == "failed"
+
+
+async def test_staff_access_silently_blocks_all_commands_except_owner(chat):
+    store, service, api, _, _ = chat
+    owner = "Kbiibiiisi"
+    assert await send(chat, "!командадд !счёт --доступ=все --алиасы=hits --ключи=плюс -- $(count)")
+    assert await send(chat, "!командадд !смена --тип=команда -- !t другое")
+    assert await send(chat, "!командадд !игра --доступ=все -- $(numbergame 1 10)")
+    assert await send(chat, "!игра", mod=False)
+    game = store.game_state("игра")
+    assert await send(chat, "!доступкоманд выкл", login=owner)
+    assert not service.staff_chat_enabled
+    audit_count = store.audit_entries()["total"]
+    for login, mod in [("moderator", True), ("streamer", False)]:
+        for message in ("!командадд !test ответ", "!командел !счёт", "!командаизм !счёт другой",
+                        "!помощь", "!счёт", "!hits", "плюс", "!игра", "5", "!t новое", "!смена",
+                        "!выкл", "!доступкоманд вкл"):
+            assert await send(chat, message, login=login, mod=mod) == []
+    assert service.enabled and not service.staff_chat_enabled
+    assert store.audit_entries()["total"] == audit_count
+    assert store.get("test") is None and store.get("счёт") == "$(count)"
+    assert store.game_state("игра") == game
+    api.set_title.assert_not_awaited()
+    assert await send(chat, "!hits", mod=False) == ["1"]
+    assert await send(chat, "плюс", mod=False) == ["2"]
+    assert await send(chat, "!командадд !test ответ", login=owner)
+    assert await send(chat, "!командаизм !test новый", login=owner)
+    assert await send(chat, "!test", login=owner) == ["новый"]
+    assert await send(chat, "!командел !test", login=owner)
+    assert store.get("test") is None
+    assert await send(chat, "!доступкоманд вкл", login=owner)
+    assert await send(chat, "!помощь") == [HELP]
+    assert await send(chat, "!hits", login="streamer", mod=False) == ["3"]
+
+
+async def test_staff_switch_requires_direct_owner_login(chat):
+    store, service, _, _, _ = chat
+    for login, mod in [("moderator", True), ("streamer", False), ("viewer", False)]:
+        assert await send(chat, "!доступкоманд выкл", login=login, mod=mod) == []
+    assert await service.execute("!доступкоманд выкл", actor_id="kbiibiiisi", can_manage=True) == []
+    assert await service.execute("!доступкоманд выкл", actor_id="web", actor_name="kbiibiiisi",
+                                 source="panel", can_manage=True) == []
+    assert await send(chat, "!команданастр !доступкоманд доступ=все") == []
+    assert await send(chat, "!командаизм !доступкоманд текст") == []
+    assert await send(chat, "!командадд !обёртка --тип=команда -- !доступкоманд выкл")
+    assert await send(chat, "!обёртка", login="kbiibiiisi") == []
+    assert await send(chat, "!доступкоманд неверно", login="kbiibiiisi") == []
+    assert service.staff_chat_enabled
+    assert await send(chat, "!ДОСТУПКОМАНД ВЫКЛ", login="kbiibiiisi", mod=False)
+    assert not service.staff_chat_enabled
+    assert store.audit_entries()["entries"][0]["actor_name"] == "kbiibiiisi"

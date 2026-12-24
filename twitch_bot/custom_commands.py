@@ -8,7 +8,7 @@ from .errors import UserError, InputError
 
 DEFAULT_PIN_TEXT = "Телеграм - t.me/nikitaskalk / Донат - donationalerts.com/r/nikitasa_"
 
-RESERVED = {*FILTERS, "закреп", "преддел", "пулладд", "пуллдел", "ам", "командел", "казвкл", "казвыкл", "вкл", "выкл", "командадд", "командаизм", "команданастр", "помощь", "банс", "пулл", "эндпулл", "пред", "предвин", "предз", "эндпред", "предадд", "t", "g", "mc", "rb", "cs", "j", "gamen"}
+RESERVED = {*FILTERS, "доступкоманд", "закреп", "преддел", "пулладд", "пуллдел", "ам", "командел", "казвкл", "казвыкл", "вкл", "выкл", "командадд", "командаизм", "команданастр", "помощь", "банс", "пулл", "эндпулл", "пред", "предвин", "предз", "эндпред", "предадд", "t", "g", "mc", "rb", "cs", "j", "gamen"}
 
 
 def command_name(value):
@@ -298,7 +298,7 @@ class CommandStore:
                 'attempts':state['attempts'], 'lower':state['lower'], 'upper':state['upper']} if state else None)
         return [dict(row, options=self.options(row["name"]), enabled=self.command_enabled(row["name"]),
                      response=self.response(row["name"]) if row["kind"] == "builtin" else None,
-                     editable=row["name"] != "помощь" or row["kind"] != "builtin") for row in rows]
+                     editable=row["name"] not in {"помощь", "доступкоманд"} or row["kind"] != "builtin") for row in rows]
 
     def response(self, name):
         row = self.connection.execute("SELECT text FROM command_responses WHERE name=?", (name,)).fetchone()
@@ -314,6 +314,8 @@ class CommandStore:
         value = value.strip()
         checked=self.validate_options(name,options) if options is not None else None
         if row["kind"] == "builtin":
+            if name == "доступкоманд":
+                raise InputError("Команда !доступкоманд защищена от изменений")
             if name == "помощь":
                 raise InputError("Список !помощь формируется автоматически")
             if len(value) > 450 or any(char in value for char in "\r\n\x00"):
@@ -388,6 +390,8 @@ class CommandStore:
         return checked
 
     def set_options(self, name, options):
+        if name == "доступкоманд":
+            raise InputError("Команда !доступкоманд защищена от изменений")
         if not any(row['name']==name for row in self.list_commands()):raise InputError('Команда не найдена')
         checked = self.validate_options(name, options)
         with self.connection:

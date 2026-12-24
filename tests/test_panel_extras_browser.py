@@ -463,3 +463,23 @@ async def test_pin_preset_persists_without_allowing_viewers(extras_page):
     assert await page.locator('#edit-response-type').input_value() == 'pin'
     assert '$(1:)' in await page.locator('#edit-value').input_value()
     assert await page.locator('#edit-user-level option[value="vip"]').evaluate("option => option.disabled")
+
+
+async def test_staff_chat_toggle_at_bottom_of_commands(extras_page):
+    page = extras_page
+    await page.locator('a[href="#commands"]:visible').first.click()
+    toggle = page.locator('#commands > .control-card:last-child #staff-chat-toggle')
+    await toggle.wait_for(state='visible')
+    assert await toggle.is_checked()
+    async with page.expect_response("**/api/staff-chat") as request:
+        await toggle.uncheck()
+    assert (await request.value).ok
+    await page.reload()
+    await toggle.wait_for(state='visible')
+    assert not await toggle.is_checked()
+    assert await page.locator('#bot-toggle').is_checked()
+    await page.set_viewport_size({"width": 375, "height": 750})
+    assert await toggle.evaluate('el => el.getBoundingClientRect().right <= innerWidth')
+    async with page.expect_response("**/api/staff-chat") as request:
+        await toggle.check()
+    assert (await request.value).ok

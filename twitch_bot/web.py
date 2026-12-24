@@ -116,6 +116,7 @@ def create_app(service, channel, password, *, connected=lambda: False, public_ur
     async def state(request):
         return web.json_response({
             "channel": channel, "enabled": service.enabled, "connected": bool(connected()),
+            "staff_chat_enabled": service.staff_chat_enabled,
             "commands": service.store.list_commands(),
             "deck_prediction": await service.deck_predictions.refresh(),
         })
@@ -188,6 +189,15 @@ def create_app(service, channel, password, *, connected=lambda: False, public_ur
         before = snapshot(service)
         service.enabled = data["enabled"]
         record_panel("Переключение бота", "Бот", before)
+        return await state(request)
+
+    async def staff_chat_state(request):
+        data = await payload(request)
+        if type(data.get("enabled")) is not bool:
+            raise web.HTTPBadRequest()
+        before = snapshot(service)
+        service.staff_chat_enabled = data["enabled"]
+        record_panel("Доступ модераторов и стримера к командам", "Команды чата", before)
         return await state(request)
 
     async def command_state(request):
@@ -390,6 +400,7 @@ def create_app(service, channel, password, *, connected=lambda: False, public_ur
     app.router.add_patch("/api/audit/{entry_id}/actor", audit_actor)
     app.router.add_patch("/api/audit/{entry_id}/note", audit_note)
     app.router.add_patch("/api/bot", bot_state)
+    app.router.add_patch("/api/staff-chat", staff_chat_state)
     app.router.add_post("/api/commands/bulk", bulk_state)
     app.router.add_post("/api/commands/preview", preview_command)
     app.router.add_patch("/api/commands/{name}", command_state)

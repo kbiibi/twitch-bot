@@ -408,3 +408,35 @@ async def test_poll_template_http_edit_execute_and_delete(panel):
     assert (await client.delete('/api/commands/vote',json={})).status==200
     assert service.store.get_poll('vote') is None
     service.events.end_poll.assert_not_awaited()
+
+
+async def test_staff_chat_switch_persists_and_shares_chat_state(panel):
+    client, service, path = panel
+    assert (await client.patch("/api/staff-chat", json={"enabled": False})).status == 401
+    await login(client)
+    assert (await (await client.get("/api/state")).json())["staff_chat_enabled"]
+    assert (await client.patch("/api/staff-chat", json={"enabled": "false"})).status == 400
+    response = await client.patch("/api/staff-chat", json={"enabled": False})
+    state = await response.json()
+    assert state["enabled"] and not state["staff_chat_enabled"]
+    assert service.store.audit_entries(source="panel")["total"] == 1
+    assert await service.execute("!помощь", actor_id="mod", can_manage=True) == []
+    with CommandStore(path) as other:
+        assert not CommandService(store=other).staff_chat_enabled
+    assert await service.execute("!командадд !test ответ", source="panel", actor_id="web", can_manage=True)
+    assert await service.execute("!доступкоманд вкл", actor_id="1", actor_name="kbiibiiisi", can_manage=True)
+    assert (await (await client.get("/api/state")).json())["staff_chat_enabled"]
+    assert await service.execute("!test", actor_id="mod", can_manage=True) == ["ответ"]
+
+
+async def test_staff_chat_switch_is_independent_of_bot_pause(panel):
+    client, service, _ = panel
+    await login(client)
+    await client.patch("/api/staff-chat", json={"enabled": False})
+    await client.patch("/api/bot", json={"enabled": False})
+    assert await service.execute("!вкл", actor_id="mod", can_manage=True) == []
+    assert not service.enabled
+    response = await client.patch("/api/staff-chat", json={"enabled": True})
+    state = await response.json()
+    assert not state["enabled"] and state["staff_chat_enabled"]
+    assert await service.execute("!вкл", actor_id="mod", can_manage=True)

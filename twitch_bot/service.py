@@ -11,6 +11,7 @@ from .custom_commands import command_name, RESERVED, DEFAULT_PIN_TEXT
 from .events import choices, event_definition, prediction_template, poll_template, duration_seconds
 from .moderation import definition as parse_rule, matches, normalize, SCOPE
 
+CHAT_ACCESS_OWNER = "kbiibiiisi"
 CATEGORY_SHORTCUTS = {"mc": "Minecraft", "rb": "ROBLOX", "cs": "Counter-Strike", "j": "Just Chatting"}
 # Keep help synchronized with the registered built-in command names.
 HELP = 'Команды: ' + ' | '.join(f'!{name}' for name in sorted(RESERVED))
@@ -20,6 +21,7 @@ class CommandService:
     def __init__(self, *, clock=time.monotonic, store=None, moderator=None, events=None, pinner=None):
         self.store = store
         self._enabled = True
+        self._staff_chat_enabled = True
         self.casino_enabled = True
         self.pinner = pinner
         self.events = events
@@ -42,6 +44,18 @@ class CommandService:
         self._enabled = bool(value)
         if self.store:
             self.store.set_setting("bot_enabled", "1" if value else "0")
+
+    @property
+    def staff_chat_enabled(self):
+        if self.store:
+            return self.store.setting("staff_chat_enabled", "1") == "1"
+        return self._staff_chat_enabled
+
+    @staff_chat_enabled.setter
+    def staff_chat_enabled(self, value):
+        self._staff_chat_enabled = bool(value)
+        if self.store:
+            self.store.set_setting("staff_chat_enabled", "1" if value else "0")
 
     async def moderate(self, content, *, actor_id, protected):
         if not self.enabled or protected or self.store is None:
@@ -85,6 +99,11 @@ class CommandService:
     async def execute(self, content, *, actor_id, actor_name=None, can_manage=False, source="chat",
                       roles=(), message_id="", _chain=()):
         from .command_templates import LEVELS, matches_message
+        # Use the Twitch login only. Deny before public triggers, games or cooldowns.
+        login = actor_name or ""
+        owner = source == "chat" and login.isascii() and login.lower() == CHAT_ACCESS_OWNER
+        if source == "chat" and can_manage and not owner and not self.staff_chat_enabled:
+            return []
         content = re.sub(r'[\s\u200b\u200c\u200d\u2060\ufeff\U000e0000]+$', '', content).lstrip()
         if (self.store and self.enabled and source == "chat" and not _chain and not can_manage
                 and any(matches(phrase, content) for phrase in self.store.deletion_phrases())):
@@ -98,6 +117,11 @@ class CommandService:
                 logging.getLogger(__name__).error("!банс del — %s", exc)
             return []
         parts=content.split(maxsplit=1)
+        if parts and parts[0].casefold() == "!доступкоманд":
+            if not owner or _chain:
+                return []
+            return await self._execute_audited(content, actor_id=actor_id, actor_name=actor_name,
+                                               can_manage=True, source=source)
         if self.store and self.enabled and source == 'chat' and not _chain and re.fullmatch(r'-?[0-9]{1,10}', content):
             replies = await self._guess_number_games(int(content), actor_name or actor_id, actor_id)
             if replies is not None:
@@ -117,6 +141,8 @@ class CommandService:
             return await self._execute_audited(content,actor_id=actor_id,actor_name=actor_name,can_manage=can_manage,source=source)
         original=parts[0][1:].casefold().strip("\u200b\u200c\u200d\u2060\ufeff\U000e0000")
         name=self.store.resolve_alias(original)
+        if name == "доступкоманд":
+            return []  # Only the direct invocation above can change staff access.
         arguments=parts[1] if len(parts)>1 else ''
         content='!'+name+(' '+arguments if arguments else '')
         if name in _chain or len(_chain)>=5:raise InputError('Циклический вызов команд')
@@ -308,7 +334,7 @@ class CommandService:
         # No formatting evaluation: the single supported token is a literal replacement.
         if replies and self.store:
             name = content.lstrip().split(maxsplit=1)[0][1:].casefold().strip("\u200b\u200c\u200d\u2060\ufeff\U000e0000")
-            if name in RESERVED and name != "помощь":
+            if name in RESERVED and name not in {"помощь", "доступкоманд"}:
                 template = self.store.response(name)
                 if template is not None:
                     return [template.replace("{result}", " ".join(replies))]
@@ -332,6 +358,11 @@ class CommandService:
             return []
         if not self.enabled and name != "вкл":
             return []
+        if name == "доступкоманд":
+            if arguments.casefold() not in {"вкл", "выкл"}:
+                raise InputError("Формат: !доступкоманд вкл или !доступкоманд выкл")
+            self.staff_chat_enabled = arguments.casefold() == "вкл"
+            return ["Команды для модераторов и стримера " + ("включены" if self.staff_chat_enabled else "отключены")]
         if name in {"вкл", "выкл"}:
             if not can_manage:
                 return []

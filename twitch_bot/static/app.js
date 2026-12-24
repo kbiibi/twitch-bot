@@ -7,6 +7,7 @@ let auditChannel=null;
 let auditRows = [], auditNext = null, auditRequest = 0, auditMoreLoaded = false, actorEditing = null;
 const descriptions = {
   "закреп":"Отправить сохранённый текст и закрепить сообщение",
+  "доступкоманд":"Доступ модераторов и стримера к командам чата",
   "вкл":"Включить бота", "выкл":"Приостановить бота", "помощь":"Список команд",
   "казвкл":"Включить режим казино (игры удалены)", "казвыкл":"Отключить режим казино",
   "амумн":"AutoMod 0–4 · Умное обнаружение", "амдом":"AutoMod 0–4 · Сексуальные домогательства",
@@ -97,6 +98,7 @@ function render() {
   $("#connection").classList.toggle("connected",state.connected);
   $("#connection").textContent=state.connected?"Twitch подключён":"Twitch не подключён";
   $("#bot-toggle").checked=state.enabled;
+  $("#staff-chat-toggle").checked=state.staff_chat_enabled;
   $("#bot-label").textContent=state.enabled?"Включён":"На паузе";
   $("#hero-title").textContent=state.enabled?"Флаттершай & Штрих заботятся о чатике.":"Флаттершай отдыхает";
   $("#hero-description").textContent=state.enabled?"Немного доброты, щепотка магии — и всё для уютного стрима. Твои команды всегда под рукой.":"Чат-команды на паузе. Включи бота, когда будешь готов вернуться к стриму.";
@@ -118,7 +120,7 @@ function render() {
     const tr=document.createElement("tr");
     const commandCell=cell("!"+c.name),responseCell=cell(c.kind==="builtin"?(c.response || descriptions[c.name] || "Управление каналом"):c.value);
     if(c.editable){const editName=document.createElement('button');editName.type='button';editName.className='command-name-edit';editName.textContent='!'+c.name;editName.setAttribute('aria-label','Изменить текст !'+c.name);commandCell.classList.add('command-edit-cell');commandCell.onclick=()=>openEdit(c);commandCell.replaceChildren(editName);}
-    const type=cell(""); const badge=document.createElement("span"); badge.className="kind";badge.textContent=kinds[c.kind];type.append(badge);const access=document.createElement("small");access.className="command-access";access.textContent=commandLevels[c.options?.user_level||"moderator"];type.append(access);if(c.updated_at){const date=document.createElement("small");date.className="command-updated";date.textContent="Обновлено "+new Date(c.updated_at).toLocaleDateString("ru-RU",{day:"numeric",month:"short"});date.title=new Date(c.updated_at).toLocaleString("ru-RU");type.append(date);}
+    const type=cell(""); const badge=document.createElement("span"); badge.className="kind";badge.textContent=kinds[c.kind];type.append(badge);const access=document.createElement("small");access.className="command-access";access.textContent=c.name==="доступкоманд"?"kbiibiiisi":commandLevels[c.options?.user_level||"moderator"];type.append(access);if(c.updated_at){const date=document.createElement("small");date.className="command-updated";date.textContent="Обновлено "+new Date(c.updated_at).toLocaleDateString("ru-RU",{day:"numeric",month:"short"});date.title=new Date(c.updated_at).toLocaleString("ru-RU");type.append(date);}
     const control=cell(""),label=document.createElement("label"),input=document.createElement("input"),track=document.createElement("span");
     label.className="switch"; input.type="checkbox"; input.checked=c.enabled;input.dataset.command=c.name; input.setAttribute("aria-label","Включить !"+c.name);
     if(previousEnabled.has(c.name)&&previousEnabled.get(c.name)!==c.enabled&&!matchMedia('(prefers-reduced-motion: reduce)').matches){input.checked=previousEnabled.get(c.name);requestAnimationFrame(()=>requestAnimationFrame(()=>{input.checked=c.enabled;}));}
@@ -136,7 +138,7 @@ function render() {
       const button=document.createElement("button");button.className="delete";button.textContent="✕";button.setAttribute("aria-label","Удалить !"+c.name);
       button.onclick=async()=>{if(!confirm("Удалить команду !"+c.name+"?"))return;try{state=await api("/commands/"+encodeURIComponent(c.name),"DELETE");render();toast("Команда удалена");}catch(e){toast(e.message);}};
       action.append(button);
-    }else{
+    }else if(c.name!=="доступкоманд"){
       const button=document.createElement("button");button.className="text-button run-command";button.textContent="↗";button.setAttribute("aria-label","Подготовить !"+c.name);
       button.onclick=()=>{$("#execute-command").value="!"+c.name+" ";$("#execute-command").scrollIntoView({behavior:"smooth",block:"center"});$("#execute-command").focus({preventScroll:true});};
       action.append(button);
@@ -154,10 +156,27 @@ $("#login-form").onsubmit=async event=>{
 };
 async function enter(){await panelScriptsReady;state=await api("/state");$("#login").hidden=true;$("#panel").hidden=false;render();navigate();await window.playLoginTransition?.();}
 $("#logout").onclick=async()=>{try{await api("/logout","POST",{});$("#panel").hidden=true;$("#login").hidden=false;}catch(e){toast(e.message);}};
-$("#bot-toggle").onchange=async event=>{
-  const input=event.target;input.disabled=true;
-  try{state=await api("/bot","PATCH",{enabled:input.checked});render();toast(state.enabled?"Бот включён":"Бот приостановлен");}catch(e){input.checked=state.enabled;toast(e.message);}finally{input.disabled=false;}
-};
+function bindSetting(selector,path,field,onText,offText){
+  $(selector).onchange=async event=>{
+    const input=event.target;
+    input.disabled=true;
+    busy=true;
+    try{
+      state=await api(path,"PATCH",{enabled:input.checked});
+      render();
+      toast(state[field]?onText:offText);
+    }catch(e){
+      input.checked=state[field];
+      toast(e.message);
+    }finally{
+      input.disabled=false;
+      busy=false;
+    }
+  };
+}
+bindSetting("#bot-toggle","/bot","enabled","Бот включён","Бот приостановлен");
+bindSetting("#staff-chat-toggle","/staff-chat","staff_chat_enabled",
+  "Команды для модераторов и стримера включены","Команды для модераторов и стримера отключены");
 document.querySelectorAll("[data-filter]").forEach(button=>button.onclick=()=>{filter=button.dataset.filter;document.querySelectorAll("[data-filter]").forEach(b=>{b.classList.toggle("selected",b===button);b.setAttribute("aria-selected",String(b===button));});render();softenCommands();});
 $("#search").oninput=()=>render();
 $("#open-create").onclick=()=>{$("#create-form").reset();setEditorOptions("create",{});selectEditorTab("create","basic");$("#create-kind").dispatchEvent(new Event("change"));$("#create-error").textContent="";$("#create-dialog").showModal();};
@@ -499,7 +518,7 @@ function predictionControls(prediction,commandName){
 }
 function renderDeck(){
   const query=$("#deck-search").value.trim().toLowerCase(),kind=$("#deck-kind").value;
-  const rows=state.commands.filter(c=>(kind==="all"||(kind==="custom"?c.kind!=="builtin":c.kind==="builtin"))&&("!"+c.name+" "+c.value+" "+(descriptions[c.name]||"")).toLowerCase().includes(query)).sort(commandRecency);
+  const rows=state.commands.filter(c=>c.name!=="доступкоманд"&&(kind==="all"||(kind==="custom"?c.kind!=="builtin":c.kind==="builtin"))&&("!"+c.name+" "+c.value+" "+(descriptions[c.name]||"")).toLowerCase().includes(query)).sort(commandRecency);
   $("#deck-count").textContent=rows.length+" команд";
   $("#deck-empty").hidden=rows.length>0;
   $("#deck-connection").textContent=!state.connected?"Twitch не подключён. Запуск станет доступен после подключения.":!state.enabled?"Бот на паузе. Включи его на главной странице или командой !вкл.":"Подключено к #"+state.channel+" · готово к запуску";

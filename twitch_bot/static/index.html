@@ -91,6 +91,13 @@
 <div class="table-wrap"><table><thead><tr><th><span class="sr-only">Включена</span></th><th>Команда</th><th>Ответ / действие</th><th>Тип</th><th><span class="sr-only">Действия</span></th></tr></thead><tbody id="command-rows"></tbody></table><div id="empty" hidden>Здесь появятся последние добавленные и обновлённые команды. Остальные доступны во вкладке «Все команды».</div></div>
 <div class="note commands-note">◈ &nbsp; Выключенные команды молча игнорируются в чате. Доступ к панели не зависит от переключателей.</div>
 <article class="info-card execution"><h3>Выполнить действие</h3><p>Управляй каналом из панели: введи команду с аргументами. Результат появится здесь, без отдельного сообщения в чат.</p><form id="execute-form"><input id="execute-command" required maxlength="2000" placeholder="Например: !t Новый стрим"><button class="secondary">Выполнить →</button></form><output id="execute-result" aria-live="polite"></output></article>
+<div class="control-card">
+  <div class="control-icon" aria-hidden="true">!</div>
+  <div><h3 id="staff-chat-label">Команды для модераторов и стримера</h3>
+    <p id="staff-chat-hint">Если отключить, бот будет молча игнорировать все их команды в чате. Доступ kbiibiiisi и зрителей сохранится.</p>
+  </div>
+  <label class="switch"><input id="staff-chat-toggle" type="checkbox" aria-labelledby="staff-chat-label" aria-describedby="staff-chat-hint"><span></span></label>
+</div>
 </section>
 <section id="launcher" class="page" hidden>
 <div class="page-heading"><div><span class="prompt">~/launcher</span><h1>Запуск команд</h1><p>Один клик — и команда работает. Ответ отправляется в Twitch от бота.</p></div><a href="#commands" class="secondary">Настроить команды ↗</a></div>
