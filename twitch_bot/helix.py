@@ -1,4 +1,5 @@
 """Official Helix operations; missing optional permissions never block chat startup."""
+from collections import deque
 import aiohttp
 from . import automod, automod_gql
 from .errors import UserError, InputError
@@ -11,6 +12,8 @@ BLOCKED_TERMS_SCOPE = "moderator:manage:blocked_terms"
 class Helix:
     def __init__(self, config, session, identity):
         self.config, self.session = config, session
+        self.sent_message_ids = deque(maxlen=256)
+        self.pending_messages = []
         self.bot_id = identity["user_id"]
         self.bot_scopes = set(identity.get("scopes", []))
         self.channel_id = None
@@ -85,10 +88,16 @@ class Helix:
         body = {"broadcaster_id": await self.channel(), "sender_id": self.bot_id, "message": text}
         if pin:
             body["pin"] = True
-        result = await self.request("POST", "/chat/messages", body=body)
+        # IRC can deliver the message before Helix returns its ID.
+        self.pending_messages.append(text)
+        try:
+            result = await self.request("POST", "/chat/messages", body=body)
+        finally:
+            self.pending_messages.remove(text)
         rows = result.get("data", [])
         if not rows or rows[0].get("is_sent") is not True or not isinstance(rows[0].get("message_id"), str) or not rows[0]["message_id"]:
             raise UserError("Twitch не подтвердил отправку сообщения бота")
+        self.sent_message_ids.append(rows[0]["message_id"])
         return rows[0]["message_id"]
 
     async def send_owner_message(self, text):

@@ -84,7 +84,13 @@ class StreamBot(commands.Bot):
             return
         own_login=getattr(console,"bot_login",None) or getattr(self,"nick","")
         if isinstance(own_login,str) and own_login.casefold()!=self.config.channel.casefold() and actor_name.casefold()==own_login.casefold():
-            return  # Messages sent through Helix must not execute this bot's commands.
+            # The same moderator may type manually in a separate Twitch client.
+            message_id = (getattr(message, "tags", None) or {}).get("id")
+            if not message_id or not message.content.lstrip().startswith("!"):
+                return
+            api = self.service.events
+            if message_id in getattr(api, "sent_message_ids", ()) or message.content in getattr(api, "pending_messages", ()):
+                return
         # User-id is optional for ordinary chat; login is a fallback cooldown key.
         actor_id = str(getattr(author, "id", None) or "login:" + actor_name.lower())
         allowed = can_manage_channel(message, self.config.channel)
