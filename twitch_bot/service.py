@@ -11,6 +11,7 @@ from .custom_commands import command_name, RESERVED, DEFAULT_PIN_TEXT
 from .events import choices, event_definition, prediction_template, poll_template, duration_seconds
 from .moderation import definition as parse_rule, matches, normalize, SCOPE
 
+log = logging.getLogger(__name__)
 CHAT_ACCESS_OWNER = "kbiibiiisi"
 CATEGORY_SHORTCUTS = {"mc": "Minecraft", "rb": "ROBLOX", "cs": "Counter-Strike", "j": "Just Chatting"}
 # Keep help synchronized with the registered built-in command names.
@@ -102,7 +103,11 @@ class CommandService:
         # Use the Twitch login only. Deny before public triggers, games or cooldowns.
         login = actor_name or ""
         owner = source == "chat" and login.isascii() and login.lower() == CHAT_ACCESS_OWNER
+        if owner and not _chain and content.lstrip().startswith("!"):
+            log.info("Получена команда от %s · права управления Twitch: %s", login, "есть" if can_manage else "нет")
         if source == "chat" and can_manage and not owner and not self.staff_chat_enabled:
+            if content.lstrip().startswith("!"):
+                log.info("Команда пропущена для %s — доступ модераторов отключён", login)
             return []
         content = re.sub(r'[\s\u200b\u200c\u200d\u2060\ufeff\U000e0000]+$', '', content).lstrip()
         if (self.store and self.enabled and source == "chat" and not _chain and not can_manage
@@ -147,6 +152,8 @@ class CommandService:
         content='!'+name+(' '+arguments if arguments else '')
         if name in _chain or len(_chain)>=5:raise InputError('Циклический вызов команд')
         if name not in RESERVED and self.store.get(name) is None and self.store.get_category(name) is None and self.store.get_prediction(name) is None and self.store.get_poll(name) is None:
+            if source == "chat" and (can_manage or owner):
+                log.info("Команда не найдена в активной базе для %s", login)
             return []
         options=self.store.options(name)
         arguments_context=dict(actor_id=actor_id,actor_name=actor_name,can_manage=can_manage,source=source,
@@ -204,18 +211,30 @@ class CommandService:
         from .command_templates import LEVELS, Template, ActionReply, CommandResult
         options=self.store.options(name)
         level=self.command_level(actor_name=actor_name,can_manage=can_manage,roles=roles,source=source)
-        if level<LEVELS[options['user_level']]:return []
-        if not self.store.command_enabled(name) or (not self.enabled and name!='вкл'):return []
+        def skip(reason):
+            if source == "chat" and (can_manage or (actor_name or "").lower() == CHAT_ACCESS_OWNER):
+                log.info("!%s для %s пропущена — %s", name, actor_name, reason)
+            return []
+
+        if level < LEVELS[options['user_level']]:
+            return skip("недостаточная роль Twitch")
+        if not self.enabled and name != 'вкл':
+            return skip("бот на паузе")
+        if not self.store.command_enabled(name):
+            return skip("команда отключена")
         now=self.clock()
-        if self.command_limits.get((name,None),float('-inf'))+options['global_cooldown']>now or self.command_limits.get((name,actor_id),float('-inf'))+options['user_cooldown']>now:return []
+        if self.command_limits.get((name,None),float('-inf'))+options['global_cooldown']>now or self.command_limits.get((name,actor_id),float('-inf'))+options['user_cooldown']>now:
+            return skip('действует задержка')
         template=Template(self,name,arguments,actor_name or actor_id,actor_id,message_id=message_id)
         if options['stream_status']!='both':
             if not self.events:raise InputError('Для условий стрима нужен Twitch API')
             streams=await self.events.request('GET','/streams',params={'user_id':await self.events.channel()})
-            if bool(streams.get('data')) != (options['stream_status']=='online'):return []
+            if bool(streams.get('data')) != (options['stream_status']=='online'):
+                return skip('не подходит статус трансляции')
         if options['title_keywords']:
             title=(await template.channel_info()).get('title','').casefold()
-            if not any(word.strip().casefold() in title for word in options['title_keywords'].split('|') if word.strip()):return []
+            if not any(word.strip().casefold() in title for word in options['title_keywords'].split('|') if word.strip()):
+                return skip('не подходит название трансляции')
         text=self.store.get(name)
         if text is None:
             replies=await self._execute_audited(content,actor_id=actor_id,actor_name=actor_name,can_manage=can_manage,source=source)

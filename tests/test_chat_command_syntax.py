@@ -359,3 +359,34 @@ async def test_staff_switch_requires_direct_owner_login(chat):
     assert await send(chat, "!ДОСТУПКОМАНД ВЫКЛ", login="kbiibiiisi", mod=False)
     assert not service.staff_chat_enabled
     assert store.audit_entries()["entries"][0]["actor_name"] == "kbiibiiisi"
+
+
+async def test_category_access_after_restart_with_raw_moderator_badge(tmp_path, caplog):
+    path = tmp_path / "restart.sqlite"
+    with CommandStore(path) as store:
+        store.add_category("au", "Among Us", "1")
+        CommandService(store=store).staff_chat_enabled = False
+    with CommandStore(path) as store:
+        api = SimpleNamespace(set_category=AsyncMock(return_value="Among Us"))
+        service = CommandService(store=store, events=api)
+        bot = SimpleNamespace(config=Config("client", "token", "streamer"), service=service)
+        channel = SimpleNamespace(name="streamer", send=AsyncMock())
+        author = SimpleNamespace(name="kbiibiiisi", id="1", is_mod=False, badges={})
+
+        async def receive(content):
+            await StreamBot.event_message(bot, Message(content=content, author=author,
+                channel=channel, tags={"badges": "moderator/1,subscriber/6"}))
+
+        await receive("!au")
+        await receive("!g among us")
+        assert [c.args for c in api.set_category.await_args_list] == [("Among Us",), ("among us",)]
+        channel.send.reset_mock()
+        caplog.set_level("INFO")
+        service.enabled = False
+        await receive("!g among us")
+        assert "бот на паузе" in caplog.text
+        service.enabled = True
+        store.set_command_enabled("g", False)
+        await receive("!g among us")
+        assert "команда отключена" in caplog.text
+        channel.send.assert_not_awaited()

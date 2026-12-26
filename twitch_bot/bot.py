@@ -27,8 +27,12 @@ def can_manage_channel(message, channel):
     if bool(getattr(author, "is_mod", False)):
         return True
     tags = getattr(message, "tags", None)
-    if isinstance(tags, Mapping) and str(tags.get("mod", "0")) == "1":
-        return True
+    if isinstance(tags, Mapping):
+        if str(tags.get("mod", "0")) == "1":
+            return True
+        # TwitchIO may leave badges only in the raw IRC tags.
+        if "mod" not in tags and "moderator/1" in str(tags.get("badges", "")).split(","):
+            return True
     badges = getattr(author, "badges", None)
     return isinstance(badges, Mapping) and "moderator" in badges
 
@@ -98,7 +102,9 @@ class StreamBot(commands.Bot):
             replies = await self.service.execute(message.content, actor_id=actor_id, actor_name=actor_name,
                 can_manage=allowed, roles=command_roles(message,self.config.channel),
                 message_id=str((getattr(message,"tags",{}) or {}).get("id", "")))
-        except InputError:
+        except InputError as exc:
+            if allowed and message.content.lstrip().startswith("!"):
+                log.info("Команда отклонена для %s (%s)", actor_name, type(exc).__name__)
             replies = []
         except AutoModError as exc:
             log.error("AutoMod %s%s", exc, " " + exc.hint if exc.hint else "")
