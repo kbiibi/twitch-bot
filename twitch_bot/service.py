@@ -110,7 +110,7 @@ class CommandService:
             deadline=time.monotonic()+0.03
             for row in rows:
                 if time.monotonic()>deadline:break
-                if row['kind']=='text' and row['options']['response_type'] in {'say','action'} and row['enabled'] and level>=LEVELS[row['options']['user_level']] and matches_message(row['options'],content):
+                if row['kind']=='text' and row['options']['response_type'] in {'say','action'} and level>=LEVELS[row['options']['user_level']] and matches_message(row['options'],content):
                     content='!'+row['name']+' '+content
                     parts=content.split(maxsplit=1)
                     break
@@ -141,7 +141,7 @@ class CommandService:
         handled = False
         for row in self.store.list_commands():
             name, options = row['name'], row['options']
-            if row['kind'] != 'text' or options['response_type'] not in {'say', 'action'} or not row['enabled']:
+            if row['kind'] != 'text' or options['response_type'] not in {'say', 'action'}:
                 continue
             try:
                 if not has_number_game(row['value']):continue
@@ -154,7 +154,7 @@ class CommandService:
             async with lock:
                 # Another message may have won while this one was waiting.
                 state = self.store.game_state(name)
-                if not self.enabled or not self.store.command_enabled(name) or not state or state.get('finished'):
+                if not self.enabled or not state or state.get('finished'):
                     continue
                 now = self.clock()
                 if self.command_limits.get((name,None),float('-inf')) + options['global_cooldown'] > now or self.command_limits.get((name,actor_id),float('-inf')) + options['user_cooldown'] > now:
@@ -190,8 +190,6 @@ class CommandService:
             return skip("недостаточная роль Twitch")
         if not self.enabled and name != 'вкл':
             return skip("бот на паузе")
-        if not self.store.command_enabled(name):
-            return skip("команда отключена")
         now=self.clock()
         if self.command_limits.get((name,None),float('-inf'))+options['global_cooldown']>now or self.command_limits.get((name,actor_id),float('-inf'))+options['user_cooldown']>now:
             return skip('действует задержка')
@@ -343,8 +341,6 @@ class CommandService:
         parts = content.strip().split(maxsplit=1)
         name = parts[0][1:].casefold()
         arguments = parts[1].strip() if len(parts) == 2 else ""
-        if self.store and not self.store.command_enabled(name):
-            return []
         if not self.enabled and name != "вкл":
             return []
         if name in {"вкл", "выкл"}:

@@ -62,7 +62,6 @@ class CommandStore:
             self.connection.execute("CREATE TABLE IF NOT EXISTS command_games(name TEXT PRIMARY KEY,payload TEXT NOT NULL)")
             self.connection.execute("CREATE TABLE IF NOT EXISTS command_counters(name TEXT PRIMARY KEY,value INTEGER NOT NULL)")
             self.connection.execute("CREATE TABLE IF NOT EXISTS panel_settings(key TEXT PRIMARY KEY,value TEXT NOT NULL)")
-            self.connection.execute("CREATE TABLE IF NOT EXISTS command_status(name TEXT PRIMARY KEY,enabled INTEGER NOT NULL)")
             self.connection.execute("CREATE TABLE IF NOT EXISTS command_responses(name TEXT PRIMARY KEY,text TEXT NOT NULL)")
             had_activity = self.connection.execute("SELECT 1 FROM sqlite_master WHERE name='command_activity' AND type='table'").fetchone()
             self.connection.execute("CREATE TABLE IF NOT EXISTS command_activity(name TEXT PRIMARY KEY,updated_at TEXT NOT NULL,revision INTEGER NOT NULL)")
@@ -261,16 +260,6 @@ class CommandStore:
         with self.connection:
             self.connection.execute("INSERT INTO panel_settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
 
-    def command_enabled(self, name):
-        row = self.connection.execute("SELECT enabled FROM command_status WHERE name=?", (name,)).fetchone()
-        return row is None or bool(row[0])
-
-    def set_command_enabled(self, name, enabled):
-        with self.connection:
-            changed = self.command_enabled(name) != bool(enabled)
-            self.connection.execute("INSERT INTO command_status VALUES(?,?) ON CONFLICT(name) DO UPDATE SET enabled=excluded.enabled", (name, int(enabled)))
-            if changed:self._touch_command(name)
-
     def _touch_command(self, name):
         revision = self.connection.execute("SELECT COALESCE(MAX(revision),0)+1 FROM command_activity").fetchone()[0]
         self.connection.execute("""INSERT INTO command_activity VALUES(?,strftime('%Y-%m-%dT%H:%M:%fZ','now'),?)
@@ -296,7 +285,7 @@ class CommandStore:
             state = self.game_state(row['name']) if row['kind'] == 'text' else None
             row['game_status'] = ({'active':not state.get('finished',False), 'winner':state.get('winner',''),
                 'attempts':state['attempts'], 'lower':state['lower'], 'upper':state['upper']} if state else None)
-        return [dict(row, options=self.options(row["name"]), enabled=self.command_enabled(row["name"]),
+        return [dict(row, options=self.options(row["name"]),
                      response=self.response(row["name"]) if row["kind"] == "builtin" else None,
                      editable=row["name"] != "помощь" or row["kind"] != "builtin") for row in rows]
 
@@ -359,7 +348,7 @@ class CommandStore:
         if game is not None:log_number_game(name,game)
 
     def clear_command_settings(self, name):
-        for table in ('command_status','command_options','command_counters','command_games','command_activity'):
+        for table in ('command_options','command_counters','command_games','command_activity'):
             self.connection.execute(f'DELETE FROM {table} WHERE name=?',(name,))
 
     def delete_command(self, name):

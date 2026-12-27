@@ -103,30 +103,21 @@ function render() {
   window.SiteTheme?.render({enabled:state.enabled});
   $("#total").textContent=state.commands.length;
   $("#nav-count").textContent=state.commands.length;
-  $("#active").textContent=state.commands.filter(c=>c.enabled).length;
+  $("#builtin-total").textContent=state.commands.filter(c=>c.kind==="builtin").length;
   $("#custom-total").textContent=state.commands.filter(c=>c.kind!=="builtin").length;
   const search=$("#search").value.trim().toLowerCase();
   const matching=state.commands.filter(c=>(filter==="all" || filter==="recent"&&c.updated_at || (filter==="custom"?c.kind!=="builtin":c.kind===filter)) && ("!"+c.name+" "+c.value+" "+(c.response||"")+" "+(descriptions[c.name]||"")).toLowerCase().includes(search)).sort(commandRecency);
   const rows=filter==="recent"?matching.slice(0,12):matching;
   $("#commands-summary").textContent=filter==="recent"?"Последние добавленные и обновлённые · "+rows.length+(matching.length>12?" из "+matching.length:""):"Команд: "+rows.length+" · сначала обновлённые";
   $("#empty").textContent=filter==="recent"?"Обновлённых команд пока нет. Создай команду или открой вкладку «Все команды».":"Ничего не найдено. Попробуй другой запрос.";
-  $(".mass-actions>div").hidden=filter==="recent"||filter==="custom";
   renderDeck();
-  const previousEnabled=new Map([...document.querySelectorAll("#command-rows input[data-command]")].map(input=>[input.dataset.command,input.checked]));
   $("#empty").hidden=rows.length>0; $("#command-rows").replaceChildren();
   rows.forEach(c=>{
     const tr=document.createElement("tr");
     const commandCell=cell("!"+c.name),responseCell=cell(c.kind==="builtin"?(c.response || descriptions[c.name] || "Управление каналом"):c.value);
     if(c.editable){const editName=document.createElement('button');editName.type='button';editName.className='command-name-edit';editName.textContent='!'+c.name;editName.setAttribute('aria-label','Изменить текст !'+c.name);commandCell.classList.add('command-edit-cell');commandCell.onclick=()=>openEdit(c);commandCell.replaceChildren(editName);}
     const type=cell(""); const badge=document.createElement("span"); badge.className="kind";badge.textContent=kinds[c.kind];type.append(badge);const access=document.createElement("small");access.className="command-access";access.textContent=commandLevels[c.options?.user_level||"moderator"];type.append(access);if(c.updated_at){const date=document.createElement("small");date.className="command-updated";date.textContent="Обновлено "+new Date(c.updated_at).toLocaleDateString("ru-RU",{day:"numeric",month:"short"});date.title=new Date(c.updated_at).toLocaleString("ru-RU");type.append(date);}
-    const control=cell(""),label=document.createElement("label"),input=document.createElement("input"),track=document.createElement("span");
-    label.className="switch"; input.type="checkbox"; input.checked=c.enabled;input.dataset.command=c.name; input.setAttribute("aria-label","Включить !"+c.name);
-    if(previousEnabled.has(c.name)&&previousEnabled.get(c.name)!==c.enabled&&!matchMedia('(prefers-reduced-motion: reduce)').matches){input.checked=previousEnabled.get(c.name);requestAnimationFrame(()=>requestAnimationFrame(()=>{input.checked=c.enabled;}));}
-    input.addEventListener("change",async()=>{
-      input.disabled=true;busy=true;
-      try {const [updated]=await Promise.all([api("/commands/"+encodeURIComponent(c.name),"PATCH",{enabled:input.checked}),new Promise(resolve=>setTimeout(resolve,200))]);state=updated;render();toast("Настройки сохранены");}catch(e){input.checked=c.enabled;toast(e.message);}finally{input.disabled=false;busy=false;}
-    });
-    label.append(input,track);control.append(label);tr.append(control,commandCell,responseCell,type);
+    tr.append(commandCell,responseCell,type);
     const action=cell("");
     if(c.editable){
       const edit=document.createElement("button");edit.className="text-button";edit.textContent="✎";edit.setAttribute("aria-label","Редактировать !"+c.name);edit.title="Изменить текст";
@@ -180,7 +171,7 @@ $("#create-form").onsubmit=async event=>{
 };
 $("#execute-form").onsubmit=async event=>{
  event.preventDefault();busy=true;event.submitter.disabled=true;$("#execute-result").textContent="Выполняется…";
- try{const result=await api("/execute","POST",{command:$("#execute-command").value.trim()});$("#execute-result").textContent=result.replies.join("\n")||(result.executed?"Команда выполнена":"Команда не выполнена: проверь ввод, переключатели и состояние бота.");state=await api("/state");render();}
+ try{const result=await api("/execute","POST",{command:$("#execute-command").value.trim()});$("#execute-result").textContent=result.replies.join("\n")||(result.executed?"Команда выполнена":"Проверь ввод и состояние бота.");state=await api("/state");render();}
  catch(e){$("#execute-result").textContent=e.message;}finally{busy=false;event.submitter.disabled=false;}
 };
 window.addEventListener("hashchange",navigate);
@@ -188,14 +179,6 @@ enter().catch(()=>{ if($("#panel").hidden && $("#login").hidden) $("#login").hid
 setInterval(refresh,10000);
 
 
-async function setBuiltins(enabled) {
-  const buttons=[$("#enable-builtins"),$("#disable-builtins")];
-  buttons.forEach(b=>b.disabled=true);busy=true;
-  try{state=await api("/commands/bulk","POST",{enabled});render();toast(enabled?"Встроенные команды включены":"Встроенные команды отключены");}
-  catch(e){toast(e.message);}finally{buttons.forEach(b=>b.disabled=false);busy=false;}
-}
-$("#enable-builtins").onclick=()=>setBuiltins(true);
-$("#disable-builtins").onclick=()=>setBuiltins(false);
 
 function openEdit(command) {
   editing=command;
@@ -515,12 +498,12 @@ function renderDeck(){
     card.dataset.command=command.name;
     const run=document.createElement("button");run.type="button";run.className="tile-trigger";
     const activePrediction=state.deck_prediction?.command===command.name&&["ACTIVE","LOCKED"].includes(state.deck_prediction.status);
-    run.disabled=!state.connected||!command.enabled||!state.enabled&&command.name!=="вкл"||activePrediction;
+    run.disabled=!state.connected||!state.enabled&&command.name!=="вкл"||activePrediction;
     run.setAttribute("aria-label","Запустить !"+command.name);
     const heading=document.createElement("span");heading.className="tile-heading";
     const name=document.createElement("strong");name.textContent="!"+command.name;
     const icon=document.createElement("span");icon.className="tile-play";icon.textContent="↗";icon.setAttribute("aria-hidden","true");heading.append(name,icon);
-    const type=document.createElement("span");type.className="tile-type";type.textContent=command.enabled?(kinds[command.kind]||"Команда"):"Выключена";
+    const type=document.createElement("span");type.className="tile-type";type.textContent=kinds[command.kind]||"Команда";
     const description=document.createElement("span");description.className="tile-description";description.textContent=command.kind==="builtin"?(descriptions[command.name]||"Управление каналом"):command.value;
     run.append(heading,type,description);
     if(command.game_status){const status=document.createElement("span");status.className="tile-game-status";status.textContent=command.game_status.active?"Раунд идёт · пишите числа в чат":"Раунд завершён"+(command.game_status.winner?" · победитель "+command.game_status.winner:"");run.append(status);}
@@ -536,7 +519,7 @@ function renderDeck(){
         deckResults.set(command.name,output.textContent);
         state=await api("/state");render();
       }catch(error){output.textContent=error.message;deckResults.set(command.name,error.message);}
-      finally{busy=false;card.classList.remove("running");run.disabled=!state.connected||!command.enabled||!state.enabled&&command.name!=="вкл";}
+      finally{busy=false;card.classList.remove("running");run.disabled=!state.connected||!state.enabled&&command.name!=="вкл";}
     };
     run.onclick=execute;
     args.onkeydown=event=>{if(event.key==="Enter"){event.preventDefault();execute();}};

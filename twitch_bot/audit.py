@@ -40,7 +40,7 @@ def snapshot(service):
         "Режим казино": service.casino_enabled,
         **{"!" + row["name"]: {
             "Тип": row["kind"], "Текст / параметры": row["value"],
-            "Включена": row["enabled"], "Свой ответ": row["response"], "Настройки": row["options"],
+            "Свой ответ": row["response"], "Настройки": row["options"],
         } for row in service.store.list_commands()},
         "Локальные правила": service.store.rules(),
         "Удаление сообщений": service.store.deletion_phrases(),

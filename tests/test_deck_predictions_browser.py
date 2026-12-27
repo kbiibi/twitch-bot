@@ -67,7 +67,7 @@ async def test_cancel_works_when_command_and_bot_paused_on_phone(deck_panel):
     page,api,service=deck_panel
     await page.set_viewport_size({'width':390,'height':844})
     first=await launch(page)
-    service.store.set_command_enabled('first',False);service.enabled=False
+    service.enabled=False
     await page.evaluate('refresh()')
     await first.get_by_role('button',name='Отменить и вернуть баллы',exact=True).click()
     await first.locator('.deck-prediction-status').get_by_text('Прогноз отменён · баллы возвращены',exact=True).wait_for()

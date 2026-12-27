@@ -275,8 +275,8 @@ dialog::backdrop { background: #050506bf; }
 .table-wrap { position: relative; }
 th { font: 400 12px var(--mono); color: var(--hint); border-color: var(--border); }
 td { font-size: 13px; padding: 15px 13px; border-color: var(--border); }
-#commands td:nth-child(2), .command-name-edit { font: 500 13px var(--mono); color: var(--accent); }
-#commands td:nth-child(3) { color: var(--text); }
+#commands td:first-child, .command-name-edit { font: 500 13px var(--mono); color: var(--accent); }
+#commands td:nth-child(2) { color: var(--text); }
 #commands tbody tr:nth-child(even), #commands tbody tr:nth-child(even):hover,
 .audit-table tbody tr:nth-child(even), .audit-table tbody tr:nth-child(even):hover { background: var(--card); }
 .kind, .tag { background: none; color: var(--hint); border-color: var(--edge); font: 400 11px var(--mono); }
@@ -409,10 +409,11 @@ aside.reader-toc, .reader-paper, .notebook, .chat-console {
     padding: 0; min-width: 0; width: auto; max-width: none;
     white-space: normal; overflow-wrap: anywhere; border: 0;
   }
-  #command-rows td:last-child { grid-column: 3; grid-row: 1; display: flex; }
+  #command-rows tr { grid-template-columns: minmax(0,1fr) auto; }
+  #command-rows td:last-child { grid-column: 2; grid-row: 1; display: flex; }
   #command-rows td:last-child button { width: 36px; height: 36px; font-size: 15px; }
-  #command-rows td:nth-child(3), #command-rows td:nth-child(4) { grid-column: 1/-1; }
-  #command-rows td:nth-child(4) { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+  #command-rows td:nth-child(2), #command-rows td:nth-child(3) { grid-column: 1/-1; }
+  #command-rows td:nth-child(3) { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
   #command-rows small { margin-top: 0; }
   #audit-rows tr { grid-template-columns: minmax(0,1fr) auto; }
   #audit-rows td:nth-child(4) { grid-area: 1 / 2; }

@@ -62,7 +62,6 @@ async def test_gamen_delete_only_removes_saved_category_for_moderator(tmp_path):
         service = CommandService(store=store)
         store.add_category('gta6', 'Grand Theft Auto VI', '42')
         store.add('hello', 'Hello', '42')
-        store.set_command_enabled('gta6', False)
         assert await service.execute('!gamen удалить !gta6', actor_id='viewer') == []
         assert store.get_category('gta6') == 'Grand Theft Auto VI'
         with pytest.raises(UserError):
@@ -74,4 +73,3 @@ async def test_gamen_delete_only_removes_saved_category_for_moderator(tmp_path):
         assert store.get('hello') == 'Hello'
         assert store.get_category('gta6') is None
         store.add_category('gta6', 'Grand Theft Auto VI', '42')
-        assert store.command_enabled('gta6')

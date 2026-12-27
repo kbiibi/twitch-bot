@@ -74,7 +74,7 @@ async def test_failed_api_action_is_not_marked_as_completed(history):
     assert "Изменения" not in row["details"]
 
 
-async def test_panel_logs_edits_and_deletions_but_skips_creation_and_command_switches(history):
+async def test_panel_logs_edits_and_deletions_but_skips_creation(history):
     store, service, client, _ = history
     await login(client)
     assert (await client.post("/api/commands", json={
@@ -88,10 +88,6 @@ async def test_panel_logs_edits_and_deletions_but_skips_creation_and_command_swi
     assert row["source"] == "panel"
     assert row["details"]["Изменения"]["!hello"]["Было"]["Текст / параметры"] == "old"
     assert row["details"]["Изменения"]["!hello"]["Стало"]["Текст / параметры"] == "new"
-    assert (await client.patch("/api/commands/hello", json={"enabled":False})).status == 200
-    assert not store.command_enabled("hello")
-    assert (await client.post("/api/commands/bulk", json={"enabled":False})).status == 200
-    assert not store.command_enabled("t")
     await client.patch("/api/bot", json={"enabled":False})
     await client.delete("/api/commands/hello", json={})
     assert store.connection.execute("SELECT count(*) FROM moderation_log").fetchone()[0] == 3

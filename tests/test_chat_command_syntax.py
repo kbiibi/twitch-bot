@@ -92,15 +92,12 @@ async def test_invalid_random_phrase_definitions_are_silent_and_atomic(chat,body
     assert store.get('old')=='unchanged'
 
 
-async def test_edit_preserves_flags_counter_name_and_disabled_state(chat):
+async def test_edit_preserves_flags_counter_name(chat):
     store,_,_,_,_=chat
     await send(chat,'!командадд !счёт --доступ=все --алиасы=hits -- $(count)')
     assert await send(chat,'!hits',mod=False)==['1']
-    store.set_command_enabled('счёт',False)
     assert await send(chat,'!командаизм !hits Вызовов: $(count)')==['Текст !счёт изменён']
-    assert not store.command_enabled('счёт')
     assert store.options('счёт')['aliases']==['hits']
-    store.set_command_enabled('счёт',True)
     assert await send(chat,'!hits',mod=False)==['Вызовов: 2']
     assert store.get('hits') is None
 
@@ -335,9 +332,6 @@ async def test_category_access_after_restart_with_raw_moderator_badge(tmp_path, 
         await receive("!g among us")
         assert "бот на паузе" in caplog.text
         service.enabled = True
-        store.set_command_enabled("g", False)
-        await receive("!g among us")
-        assert "команда отключена" in caplog.text
         channel.send.assert_not_awaited()
 
 

@@ -419,7 +419,7 @@ async def test_lock_prediction_command_only_locks(api, tmp_path):
         api.cancel_prediction.assert_not_awaited()
         assert '!предз' in HELP
         assert any(row['name']=='предз' and row['kind']=='builtin' for row in store.list_commands())
-        store.set_command_enabled('предз',False)
+        service.enabled = False
         assert await service.execute('!предз', actor_id='1', can_manage=True) == []
         assert api.lock_prediction.await_count == 1
 

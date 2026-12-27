@@ -45,9 +45,8 @@ async def run_chat(config, store):
         pinner = ChatPin(events)
         bot = StreamBot(config, CommandService(store=store, moderator=moderator, events=events, pinner=pinner), chat_console=console)
         console.attach(bot)
-        log.info("Канал #%s · бот %s · отключено команд: %d",
-                 config.channel, "включён" if bot.service.enabled else "на паузе",
-                 sum(not row["enabled"] for row in store.list_commands()))
+        log.info("Канал #%s · бот %s",
+                 config.channel, "включён" if bot.service.enabled else "на паузе")
         stopped = asyncio.Event()
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGINT, signal.SIGTERM):

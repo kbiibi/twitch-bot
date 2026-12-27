@@ -42,13 +42,13 @@ async def test_plain_guesses_never_evaluate_surrounding_templates_or_moderation(
     assert store.counter('guess')==0
     service.events=SimpleNamespace(execute_slash=AsyncMock())
     store.add('danger','/ban viewer $(numbergame 1 100)','mod',options={'response_type':'moderation'})
-    store.set_command_enabled('guess',False)
+    store.edit_command('guess','ordinary reply')
     assert await service.execute('42',actor_id='viewer')==[]
     assert store.game_state('danger')['attempts']==0
     service.events.execute_slash.assert_not_awaited()
 
 
-async def test_pause_disabled_out_of_range_and_non_numeric_messages_do_not_play(game):
+async def test_pause_out_of_range_and_non_numeric_messages_do_not_play(game):
     service,store=game
     store.add('guess','$(numbergame 1 100)','mod')
     for content in ('no','42 extra','!unknown 42','101','-1','$(numbergame 1 100)'):
@@ -56,10 +56,7 @@ async def test_pause_disabled_out_of_range_and_non_numeric_messages_do_not_play(
     service.enabled=False
     assert await service.execute('42',actor_id='viewer')==[]
     service.enabled=True
-    store.set_command_enabled('guess',False)
-    assert await service.execute('42',actor_id='viewer')==[]
     assert store.game_state('guess')['attempts']==0
-    store.set_command_enabled('guess',True)
     store.edit_command('guess','ordinary reply')
     assert store.game_state('guess') is None
     assert await service.execute('42',actor_id='viewer')==[]
