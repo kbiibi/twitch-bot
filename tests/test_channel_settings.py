@@ -42,6 +42,8 @@ async def server():
     received,state=[],{'categories':[{'id':'509658','name':'Just Chatting'}],'cursor':None,'patch_status':204}
     async def handle(request):
         received.append((request.method,request.path,dict(request.query),await request.json() if request.can_read_body else None))
+        if request.path == '/games':
+            return web.json_response({'data': state.get('games', [])})
         if request.path=='/search/categories':
             return web.json_response({'data':state['categories'],'pagination':{'cursor':state['cursor']} if state['cursor'] else {}})
         if state['patch_status']==204:return web.Response(status=204)
@@ -72,6 +74,7 @@ async def test_real_http_partial_updates_do_not_reset_other_fields(server):
         assert await api.set_title('Новый стрим')=='Новый стрим'
         assert received[-1]==('PATCH','/channels',{'broadcaster_id':'42'},{'title':'Новый стрим'})
         assert await api.set_category('Just Chatting')=='Just Chatting'
+        assert received[-3] == ('GET', '/games', {'name': 'Just Chatting'}, None)
         assert received[-2]==('GET','/search/categories',{'query':'Just Chatting','first':'100'},None)
         assert received[-1][3]=={'game_id':'509658'}
 
@@ -183,3 +186,35 @@ async def test_title_read_uses_bot_token_without_owner_permissions():
     api.request=AsyncMock(return_value={'data':[{'title':'Актуальное название'}]})
     assert await api.get_title()=='Актуальное название'
     api.request.assert_awaited_once_with('GET','/channels',params={'broadcaster_id':'42'})
+
+
+async def test_game_by_name_skips_search(server):
+    url, received, state = server
+    state["games"] = [{"id": "42", "name": "Game B"}]
+    async with aiohttp.ClientSession() as session:
+        assert await client(session, url).set_category("game b") == "Game B"
+    assert received == [
+        ("GET", "/games", {"name": "game b"}, None),
+        ("PATCH", "/channels", {"broadcaster_id": "42"}, {"game_id": "42"}),
+    ]
+
+
+@pytest.mark.parametrize("fallback", [False, True])
+async def test_among_us_prefers_original_release(server, fallback):
+    url, received, state = server
+    original = {"id": "510218", "name": "Among Us"}
+    state["games"] = [] if fallback else [original]
+    state["categories"] = [{"id": "999", "name": "Among Us"}, original]
+    async with aiohttp.ClientSession() as session:
+        assert await client(session, url).set_category("among  us") == "Among Us"
+    assert received[0] == ("GET", "/games", {"id": "510218"}, None)
+    assert received[-1][3] == {"game_id": "510218"}
+
+
+async def test_among_us_never_substitutes_another_release(server):
+    url, received, state = server
+    state["categories"] = [{"id": "999", "name": "Among Us"}]
+    async with aiohttp.ClientSession() as session:
+        with pytest.raises(UserError):
+            await client(session, url).set_category("Among Us")
+    assert all(row[0] == "GET" for row in received)

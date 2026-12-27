@@ -289,19 +289,30 @@ class Helix:
         if not 1 <= len(query) <= 100 or any(char in query for char in "\r\n\x00"):
             raise InputError("Укажите название игры/категории: !g Just Chatting (до 100 символов)")
         channel, token = await self.owner_access("channel:manage:broadcast")
-        result = await self.request("GET", "/search/categories", params={"query":query,"first":"100"},token=token)
-        categories = result.get("data", [])
-        if not categories:
-            raise InputError("Категория не найдена. Проверьте название игры в Twitch.")
-        key = lambda value: " ".join(value.casefold().split())
-        exact = [item for item in categories if key(item["name"]) == key(query)]
-        if len(exact) == 1:
-            chosen = exact[0]
-        elif len(categories) == 1 and not result.get("pagination",{}).get("cursor"):
-            chosen = categories[0]
-        else:
-            options = "; ".join(item["name"][:60] for item in categories[:5])
-            raise InputError("Найдено несколько категорий. Укажите точное название: " + options)
+        query = " ".join(query.split())
+        # Two different releases share the name Among Us. Prefer Innersloth's 2018 game.
+        preferred_id = "510218" if query.casefold() == "among us" else None
+        params = {"id": preferred_id} if preferred_id else {"name": query}
+        games = await self.request("GET", "/games", params=params, token=token)
+
+        def matches(item):
+            if preferred_id:
+                return item["id"] == preferred_id
+            return " ".join(item["name"].split()).casefold() == query.casefold()
+
+        exact = [item for item in games.get("data", []) if matches(item)]
+        if not exact:
+            result = await self.request("GET", "/search/categories",
+                                        params={"query": query, "first": "100"}, token=token)
+            categories = result.get("data", [])
+            exact = [item for item in categories if matches(item)]
+            if not exact and not preferred_id and len(categories) == 1 and not result.get("pagination", {}).get("cursor"):
+                exact = categories
+            if not categories or (preferred_id and not exact):
+                raise InputError("Категория не найдена. Проверьте название игры в Twitch.")
+        if len(exact) != 1:
+            raise InputError("Найдено несколько категорий. Укажите точное название игры.")
+        chosen = exact[0]
         await self.request("PATCH", "/channels", params={"broadcaster_id":channel},
                            body={"game_id":chosen["id"]}, token=token)
         return chosen["name"]
