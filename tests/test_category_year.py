@@ -138,3 +138,27 @@ def test_secret_is_optional_and_private(monkeypatch):
     config = Config.load()
     assert config.client_secret == "app-secret"
     assert "app-secret" not in repr(config)
+
+
+@pytest.mark.parametrize("command", ["!g DOOM (2016)", "!doom", "!mc"])
+async def test_chat_category_errors_only_reach_console(command, tmp_path, caplog):
+    from unittest.mock import AsyncMock
+    from twitch_bot.bot import StreamBot
+
+    channel = SimpleNamespace(name="streamer", send=AsyncMock())
+    message = SimpleNamespace(content=command, echo=False, channel=channel, tags={},
+                              author=SimpleNamespace(name="mod", id="12", is_mod=True))
+    with CommandStore(tmp_path / "db") as store:
+        store.add_category("doom", "DOOM (2016)", "mod")
+        api = SimpleNamespace(set_category=AsyncMock(side_effect=[
+            UserError("IGDB недоступна", hint="Проверьте TWITCH_CLIENT_SECRET"),
+            InputError("Год выпуска не подтверждён"), "DOOM (2016)"]))
+        bot = SimpleNamespace(config=Config("client", "token", "streamer"),
+                              service=CommandService(store=store, events=api))
+        await StreamBot.event_message(bot, message)
+        await StreamBot.event_message(bot, message)
+        channel.send.assert_not_awaited()
+        assert "IGDB недоступна" in caplog.text and "TWITCH_CLIENT_SECRET" in caplog.text
+        assert "Год выпуска не подтверждён" in caplog.text
+        await StreamBot.event_message(bot, message)
+        channel.send.assert_awaited_once_with("Категория стрима изменена: DOOM (2016)")

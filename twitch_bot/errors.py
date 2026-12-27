@@ -11,3 +11,7 @@ class InputError(UserError):
 
 class AutoModError(UserError):
     """AutoMod diagnostics for the operator, never a public chat reply."""
+
+
+class CategoryError(UserError):
+    """Category change failure for the operator console only."""

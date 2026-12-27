@@ -4,7 +4,7 @@ from pathlib import Path
 import traceback
 import uuid
 from twitchio.ext import commands
-from .errors import AutoModError, UserError, InputError
+from .errors import AutoModError, CategoryError, UserError, InputError
 from .chat_audit import ChatModerationObserver
 
 log = logging.getLogger(__name__)
@@ -94,6 +94,9 @@ class StreamBot(commands.Bot):
                 message_id=str((getattr(message,"tags",{}) or {}).get("id", "")))
         except InputError:
             replies = []
+        except CategoryError as exc:
+            log.error("%s%s", exc, " " + exc.hint if exc.hint else "")
+            return
         except AutoModError as exc:
             log.error("AutoMod %s%s", exc, " " + exc.hint if exc.hint else "")
             return

@@ -4,7 +4,7 @@ import logging
 import asyncio
 import re
 import shlex
-from .errors import AutoModError, UserError, InputError
+from .errors import AutoModError, CategoryError, UserError, InputError
 from .automod import FILTERS
 from .audit import ACTIONS, LOCAL_ACTIONS, PANEL_ACTOR, snapshot, diff
 from .custom_commands import command_name, RESERVED, DEFAULT_PIN_TEXT
@@ -252,6 +252,7 @@ class CommandService:
         silent_automod = name in FILTERS or (
             name == "ам" and (len(parts) == 1 or parts[1].casefold() == "офф")
         )
+        is_category = name == "g" or name in CATEGORY_SHORTCUTS
         is_pin = name == "закреп" or pin_text is not None
         action = None if name == "t" and len(parts) == 1 else ACTIONS.get(name)
         if pin_text is not None:
@@ -264,6 +265,7 @@ class CommandService:
             elif self.store.get_poll(name):
                 action = "Создание опроса по шаблону"
             elif self.store.get_category(name):
+                is_category = True
                 action = "Изменение категории по команде"
         # !ам разрешить only explains an API limitation; it changes nothing.
         if name == "ам" and len(parts) > 1 and parts[1].split()[0].casefold() == "разрешить":
@@ -277,13 +279,17 @@ class CommandService:
                 replies = await self._send_pin(pin_text)
             else:
                 replies = await self._execute(content, actor_id=actor_id, actor_name=actor_name, can_manage=can_manage)
-        except InputError:
+        except InputError as exc:
+            if is_category and source == "chat":
+                logging.getLogger(__name__).error("!%s — %s", name, exc)
             raise
         except UserError as exc:
             if audited:
                 self.store.record_audit(actor_id=actor_id, actor_name=actor, source=source,
                     action=action, target="!" + name, status="failed",
                     details={**details, "Ошибка": str(exc)})
+            if is_category and source == "chat":
+                raise CategoryError(f"!{name} — {exc}", hint=exc.hint) from exc
             if silent_automod:
                 raise AutoModError(f"!{name} — {exc}", hint=exc.hint) from exc
             if is_pin and source == "chat":
