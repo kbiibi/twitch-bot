@@ -9,7 +9,6 @@ from .automod import FILTERS
 ACTIONS = {
     **{name: "Twitch AutoMod — " + label for name, (_, label) in FILTERS.items()},
     "закреп": "Закрепление сообщения",
-    "доступкоманд": "Доступ модераторов и стримера к командам",
     "вкл": "Включение бота", "выкл": "Отключение бота",
     "казвкл": "Включение режима казино", "казвыкл": "Отключение режима казино",
     "ам": "Настройка Twitch AutoMod", "банс": "Изменение локального правила",
@@ -23,7 +22,7 @@ ACTIONS = {
     "командаизм": "Редактирование команды", "команданастр": "Настройка команды",
     "командел": "Удаление пользовательской команды",
 }
-LOCAL_ACTIONS = {"доступкоманд", "вкл", "выкл", "казвкл", "казвыкл", "банс", "командел", "gamen",
+LOCAL_ACTIONS = {"вкл", "выкл", "казвкл", "казвыкл", "банс", "командел", "gamen",
                  "преддел", "пуллдел", "командаизм", "команданастр"}
 # Keep old rows (and their notes) in SQLite, but exclude them from the journal.
 HIDDEN_AUDIT_ACTIONS = (
@@ -38,7 +37,6 @@ def snapshot(service):
     """Local state only; never inspect config, authentication, or Twitch tokens."""
     return {
         "Состояние бота": service.enabled,
-        "Команды для модераторов и стримера": service.staff_chat_enabled,
         "Режим казино": service.casino_enabled,
         **{"!" + row["name"]: {
             "Тип": row["kind"], "Текст / параметры": row["value"],

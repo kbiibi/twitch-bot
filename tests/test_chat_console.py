@@ -280,7 +280,7 @@ async def test_invalid_action_cannot_invoke_chat_or_moderation(text, sender, act
     chat.events.send_owner_message.assert_not_awaited()
 
 
-async def test_manual_bot_moderator_commands_after_access_restored(tmp_path):
+async def test_manual_bot_moderator_commands_ignore_legacy_restriction(tmp_path):
     chat = console()
     api = Helix(chat.config, None, {"user_id": "9", "scopes": ["user:write:chat"]})
     api.channel_id = "42"
@@ -295,12 +295,7 @@ async def test_manual_bot_moderator_commands_after_access_restored(tmp_path):
             await StreamBot.event_message(bot, SimpleNamespace(echo=False, author=author,
                 channel=channel, content=text, tags={"id": mid, "mod": "1"}))
 
-        service.staff_chat_enabled = False
-        await receive("!t", "1")
-        await receive("!командадд !123 123", "2")
-        channel.send.assert_not_awaited()
-        assert store.get("123") is None
-        service.staff_chat_enabled = True
+        store.set_setting("staff_chat_enabled", "0")
         await receive("!t", "3")
         channel.send.assert_awaited_once_with("Название стрима: Стрим")
         await receive("!командадд !123 123", "4")
