@@ -1,8 +1,10 @@
 """Official Helix operations; missing optional permissions never block chat startup."""
+import re
 import aiohttp
 from . import automod, automod_gql
 from .errors import UserError, InputError
 from .events import duration_seconds
+from .igdb import IGDB
 
 AUTOMOD_SCOPE = "moderator:manage:automod_settings"
 BLOCKED_TERMS_SCOPE = "moderator:manage:blocked_terms"
@@ -11,6 +13,7 @@ BLOCKED_TERMS_SCOPE = "moderator:manage:blocked_terms"
 class Helix:
     def __init__(self, config, session, identity):
         self.config, self.session = config, session
+        self.igdb = IGDB(config, session)
         self.bot_id = identity["user_id"]
         self.bot_scopes = set(identity.get("scopes", []))
         self.channel_id = None
@@ -290,6 +293,55 @@ class Helix:
             raise InputError("Укажите название игры/категории: !g Just Chatting (до 100 символов)")
         channel, token = await self.owner_access("channel:manage:broadcast")
         query = " ".join(query.split())
+        chosen, year = await self._resolve_category(query, token)
+        await self.request("PATCH", "/channels", params={"broadcaster_id": channel},
+                           body={"game_id": chosen["id"]}, token=token)
+        if year is not None and not chosen["name"].endswith(f"({year})"):
+            return f"{chosen['name']} ({year})"
+        return chosen["name"]
+
+    async def _resolve_category(self, query, token):
+        # Parentheses always specify a release. A bare number may belong to a
+        # literal Twitch title, for example "Battlefield 2042".
+        release = re.fullmatch(r"(.+?) ?\(([0-9]{4})\)", query)
+        if not release:
+            release = re.fullmatch(r"(.+) ([0-9]{4})", query)
+            if not release:
+                return await self._category_by_name(query, token), None
+            literal = await self.request("GET", "/games", params={"name": query}, token=token)
+            matches = [game for game in literal["data"] if game["name"].casefold() == query.casefold()]
+            if len(matches) == 1:
+                return matches[0], None
+        title, year = release.groups()
+        return await self._category_by_year(title, int(year), token), int(year)
+
+    async def _category_by_year(self, title, year, token):
+        # Get Games by name can omit homonyms. Search exposes additional Twitch IDs.
+        games = await self.request("GET", "/games", params={"name": title}, token=token)
+        search = await self.request("GET", "/search/categories", params={"query": title, "first": "100"}, token=token)
+        names = {title.casefold(), f"{title} ({year})".casefold()}
+
+        def relevant(game):
+            return " ".join(game["name"].split()).casefold() in names
+
+        candidates = {game["id"]: game for game in games["data"] if relevant(game)}
+        missing = {row["id"] for row in search["data"] if relevant(row) and row["id"] not in candidates}
+        if missing:
+            # Search Categories does not include igdb_id. Resolve these in one batch.
+            details = await self.request("GET", "/games", params=[("id", i) for i in sorted(missing)], token=token)
+            candidates.update({g["id"]: g for g in details["data"] if g["id"] in missing and relevant(g)})
+        linked = {}
+        for game in candidates.values():
+            igdb_id = str(game.get("igdb_id", ""))
+            if re.fullmatch(r"[1-9][0-9]{0,18}", igdb_id):
+                linked[game["id"]] = int(igdb_id)
+        years = await self.igdb.release_years(set(linked.values()))
+        matches = [candidates[key] for key, igdb_id in linked.items() if years.get(igdb_id) == year]
+        if len(matches) != 1:
+            raise InputError(f"Не удалось однозначно определить игру с годом выпуска {year} в IGDB.")
+        return matches[0]
+
+    async def _category_by_name(self, query, token):
         # Two different releases share the name Among Us. Prefer Innersloth's 2018 game.
         preferred_id = "510218" if query.casefold() == "among us" else None
         params = {"id": preferred_id} if preferred_id else {"name": query}
@@ -312,7 +364,4 @@ class Helix:
                 raise InputError("Категория не найдена. Проверьте название игры в Twitch.")
         if len(exact) != 1:
             raise InputError("Найдено несколько категорий. Укажите точное название игры.")
-        chosen = exact[0]
-        await self.request("PATCH", "/channels", params={"broadcaster_id":channel},
-                           body={"game_id":chosen["id"]}, token=token)
-        return chosen["name"]
+        return exact[0]

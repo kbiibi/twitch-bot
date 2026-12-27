@@ -20,6 +20,8 @@ class Config:
     gql_client_id: str = ""
     gql_token: str = field(default="", repr=False)
 
+    client_secret: str = field(default="", repr=False)
+
     @classmethod
     def load(cls):
         # Do not overwrite externally supplied bindings or log token values.
@@ -45,4 +47,5 @@ class Config:
             gql_token = gql_token[6:].strip()
         return cls(os.environ["TWITCH_CLIENT_ID"].strip(), token, channel, level, database,
                    os.getenv("TWITCH_CHANNEL_TOKEN", "").strip().removeprefix("oauth:").strip(),
-                   gql_client_id=os.getenv("TWITCH_GQL_CLIENT_ID", "").strip(), gql_token=gql_token)
+                   gql_client_id=os.getenv("TWITCH_GQL_CLIENT_ID", "").strip(), gql_token=gql_token,
+                   client_secret=os.getenv("TWITCH_CLIENT_SECRET", "").strip())
