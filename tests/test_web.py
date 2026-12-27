@@ -32,13 +32,18 @@ async def test_login_csrf_and_logout(panel):
     assert (await client.get("/api/state")).status == 401
 
 
-async def test_pause_survives_restart(panel):
+async def test_real_command_switch_and_pause_survive_restart(panel):
     client, service, path = panel
     await login(client)
+    assert (await client.patch("/api/commands/помощь", json={"enabled":False})).status == 200
+    assert await service.execute("!помощь", actor_id="owner", can_manage=True) == []
     assert (await client.patch("/api/bot", json={"enabled":False})).status == 200
     assert not service.enabled
     with CommandStore(path) as other:
         assert not CommandService(store=other).enabled
+        assert not other.command_enabled("помощь")
+    # Panel can restore even when every chat control is disabled.
+    await client.patch("/api/commands/вкл", json={"enabled":False})
     await client.patch("/api/bot", json={"enabled":True})
     assert service.enabled
 
@@ -49,7 +54,7 @@ async def test_pause_survives_restart(panel):
     ("poll","!vote","Во что играем? | Minecraft | ROBLOX | 2м"),
     ("category","!val","VALORANT"),
 ])
-async def test_create_list_delete(panel, kind, name, value):
+async def test_create_list_toggle_delete(panel, kind, name, value):
     client, service, _ = panel
     await login(client)
     response = await client.post("/api/commands", json={"kind":kind,"name":name,"value":value})
@@ -59,6 +64,8 @@ async def test_create_list_delete(panel, kind, name, value):
     assert await service.execute(name, actor_id="viewer") == []
     if kind == "text":
         assert await service.execute(name, actor_id="owner", can_manage=True) == [value]
+    await client.patch("/api/commands/"+name[1:], json={"enabled":False})
+    assert await service.execute(name, actor_id="owner", can_manage=True) == []
     assert (await client.delete("/api/commands/"+name[1:], json={})).status == 200
     assert not any(row["name"] == name[1:] for row in service.store.list_commands())
 
@@ -69,7 +76,7 @@ async def test_validation_and_execution(panel):
     assert (await client.post("/api/commands", json={"kind":"text","name":"!t","value":"oops"})).status == 400
     assert (await client.delete("/api/commands/t", json={})).status == 400
     assert (await client.patch("/api/bot", json={"enabled":"false"})).status == 400
-    assert (await client.patch("/api/commands/unknown", json={"enabled":True})).status == 405
+    assert (await client.patch("/api/commands/unknown", json={"enabled":True})).status == 404
     response = await client.post("/api/execute", json={"command":"!помощь"})
     assert "!пулл" in (await response.json())["replies"][0]
     response = await client.post("/api/execute", json={"command":"!t"})
@@ -102,6 +109,20 @@ async def test_login_rate_limit(panel):
     assert (await client.post("/api/login", json={"password":"no"})).status == 429
 
 
+async def test_bulk_switch_does_not_disable_custom_commands(panel):
+    client, service, _ = panel
+    await login(client)
+    service.store.add("hello", "Привет", "web")
+    response = await client.post("/api/commands/bulk", json={"enabled":False})
+    assert response.status == 200
+    assert all(not row["enabled"] for row in (await response.json())["commands"] if row["kind"] == "builtin")
+    assert service.store.command_enabled("hello")
+    assert await service.execute("!помощь", actor_id="web", can_manage=True) == []
+    assert (await client.patch("/api/bot", json={"enabled":True})).status == 200
+    await client.post("/api/commands/bulk", json={"enabled":True})
+    assert await service.execute("!помощь", actor_id="web", can_manage=True)
+
+
 async def test_web_executes_same_channel_api_handlers(panel):
     from types import SimpleNamespace
     from unittest.mock import AsyncMock
@@ -113,18 +134,21 @@ async def test_web_executes_same_channel_api_handlers(panel):
     assert result.status == 200
     assert "Новый стрим" in (await result.json())["replies"][0]
     api.set_title.assert_awaited_once_with("Новый стрим")
-    await client.patch("/api/bot", json={"enabled":False})
+    await client.patch("/api/commands/t", json={"enabled":False})
     result = await client.post("/api/execute", json={"command":"!t Не менять"})
     assert (await result.json())["replies"] == []
     assert api.set_title.await_count == 1
 
 
-async def test_edit_text_is_persistent(panel):
+async def test_edit_text_is_persistent_and_keeps_disabled_state(panel):
     client, service, path = panel
     await login(client)
     service.store.add("hello", "Старый текст", "web")
+    service.store.set_command_enabled("hello", False)
     response = await client.put("/api/commands/hello", json={"value":"Новый текст <b>чат</b>"})
     assert response.status == 200
+    assert not service.store.command_enabled("hello")
+    service.store.set_command_enabled("hello", True)
     assert await service.execute("!hello", actor_id="owner", can_manage=True) == ["Новый текст <b>чат</b>"]
     assert await service.execute("!hello", actor_id="viewer") == []
     with CommandStore(path) as reopened:
@@ -384,22 +408,3 @@ async def test_poll_template_http_edit_execute_and_delete(panel):
     assert (await client.delete('/api/commands/vote',json={})).status==200
     assert service.store.get_poll('vote') is None
     service.events.end_poll.assert_not_awaited()
-
-
-async def test_old_disabled_commands_work_after_upgrade(panel):
-    client, service, path = panel
-    service.store.add("hello", "Привет", "web")
-    with service.store.connection as db:
-        db.execute("CREATE TABLE command_status(name TEXT PRIMARY KEY, enabled INTEGER NOT NULL)")
-        db.executemany("INSERT INTO command_status VALUES (?,0)", [("hello",), ("помощь",), ("вкл",)])
-    await login(client)
-    assert (await client.patch("/api/commands/hello", json={"enabled": False})).status == 405
-    assert (await client.post("/api/commands/bulk", json={"enabled": False})).status == 405
-    state = await (await client.get("/api/state")).json()
-    assert all("enabled" not in row for row in state["commands"])
-    with CommandStore(path) as reopened:
-        bot = CommandService(store=reopened)
-        bot.enabled = False
-        assert await bot.execute("!вкл", actor_id="mod", can_manage=True)
-        assert await bot.execute("!помощь", actor_id="mod", can_manage=True)
-        assert await bot.execute("!hello", actor_id="mod", can_manage=True) == ["Привет"]

@@ -113,6 +113,9 @@ async def test_guards_prevent_requests(gql, command):
     for invalid in ["", "5", "3.5", "-1", "0 1"]:
         with pytest.raises(InputError):
             await service.execute(f"!{command} {invalid}", actor_id="mod", can_manage=True)
+    service.store.set_command_enabled(command, False)
+    assert await service.execute(content, actor_id="mod", can_manage=True) == []
+    service.store.set_command_enabled(command, True)
     service.events.bot_scopes.clear()
     with pytest.raises(UserError, match=AUTOMOD_SCOPE):
         await service.execute(content, actor_id="mod", can_manage=True)

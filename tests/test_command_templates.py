@@ -101,6 +101,9 @@ async def test_aliases_share_global_and_user_cooldowns(configured):
     assert await service.execute('!hello',actor_id='2')==['Привет']
     clock[0]+=10
     assert await service.execute('!hi',actor_id='1')==['Привет']
+    store.set_command_enabled('hello',False)
+    clock[0]+=100
+    assert await service.execute('!hi',actor_id='3')==[]
 
 
 async def test_alias_collisions_and_deleted_command_settings(configured):
@@ -210,6 +213,8 @@ async def test_keywords_and_regex_obey_role_pause_and_cooldown(configured):
     assert await service.execute('ПРИВЕТ!',actor_id='v')==[]
     assert await service.execute('ПРИВЕТ!',actor_id='v',roles=('vip',))==['Привет, v!']
     assert await service.execute('добрый вечер всем',actor_id='m',can_manage=True)==[]
+    store.set_command_enabled('greet',False)
+    assert await service.execute('добрый вечер',actor_id='m',can_manage=True)==[]
     assert not matches_message({'keywords':[],'regex':'(a+)+$'},'a'*2000+'!')
 
 

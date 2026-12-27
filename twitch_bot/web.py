@@ -190,6 +190,16 @@ def create_app(service, channel, password, *, connected=lambda: False, public_ur
         record_panel("Переключение бота", "Бот", before)
         return await state(request)
 
+    async def command_state(request):
+        data = await payload(request)
+        name = request.match_info["name"]
+        if not any(row["name"] == name for row in service.store.list_commands()):
+            raise web.HTTPNotFound()
+        if type(data.get("enabled")) is not bool:
+            raise web.HTTPBadRequest()
+        service.store.set_command_enabled(name, data["enabled"])
+        return await state(request)
+
     async def edit(request):
         data = await payload(request)
         name = request.match_info["name"]
@@ -200,6 +210,17 @@ def create_app(service, channel, password, *, connected=lambda: False, public_ur
         service.store.edit_command(name, data.get("value"))
         if options is not None: service.store.set_options(name, options)
         record_panel("Редактирование команды", "!" + name, before)
+        return await state(request)
+
+    async def bulk_state(request):
+        data = await payload(request)
+        if type(data.get("enabled")) is not bool:
+            raise web.HTTPBadRequest()
+        # Only builtins: saved commands retain their individual settings.
+        with service.store.connection:
+            service.store.connection.executemany(
+                "INSERT INTO command_status VALUES(?,?) ON CONFLICT(name) DO UPDATE SET enabled=excluded.enabled",
+                [(row["name"], int(data["enabled"])) for row in service.store.list_commands() if row["kind"] == "builtin"])
         return await state(request)
 
     async def add(request):
@@ -214,8 +235,8 @@ def create_app(service, channel, password, *, connected=lambda: False, public_ur
         if any(checked_name in row["options"]["aliases"] for row in service.store.list_commands()):
             raise InputError("Имя занято псевдонимом")
         # Execute through existing validation and role checks. Site is an owner control surface.
-        if not service.enabled:
-            return web.json_response({"error": "Включите бота перед сохранением."}, status=409)
+        if not service.enabled or not service.store.command_enabled(verbs[kind]):
+            return web.json_response({"error": "Включите бота и команду создания перед сохранением."}, status=409)
         creation_value="-- "+value if kind=="text" else value
         replies = await service.execute(f"!{verbs[kind]} {name} {creation_value}", actor_id="web", can_manage=True, source="panel")
         if not replies:
@@ -369,7 +390,9 @@ def create_app(service, channel, password, *, connected=lambda: False, public_ur
     app.router.add_patch("/api/audit/{entry_id}/actor", audit_actor)
     app.router.add_patch("/api/audit/{entry_id}/note", audit_note)
     app.router.add_patch("/api/bot", bot_state)
+    app.router.add_post("/api/commands/bulk", bulk_state)
     app.router.add_post("/api/commands/preview", preview_command)
+    app.router.add_patch("/api/commands/{name}", command_state)
     app.router.add_put("/api/commands/{name}", edit)
     app.router.add_post("/api/commands", add)
     app.router.add_delete("/api/commands/{name}", delete)

@@ -150,7 +150,7 @@ async def test_command_name_cell_edits_response_without_renaming(extras_page):
     await page.locator('#panel').wait_for(state='visible')
     await page.locator('a[data-page="commands"]').click()
     row=page.locator('#command-rows tr').filter(has=page.get_by_role('button',name='Изменить текст !cs',exact=True))
-    cell=row.locator('td').nth(0)
+    cell=row.locator('td').nth(1)
     box=await cell.bounding_box()
     # Click the padding at the edge of the command cell, not its name glyphs.
     await cell.click(position={'x':box['width']-3,'y':box['height']/2})
@@ -162,7 +162,7 @@ async def test_command_name_cell_edits_response_without_renaming(extras_page):
     state=await (await page.request.get(page.url.split('#',1)[0].rstrip('/')+'/api/state')).json()
     command=next(command for command in state['commands'] if command['name']=='cs')
     assert command['response']=='Новый ответ категории'
-    await row.locator('td').nth(1).click()
+    await row.locator('td').nth(2).click()
     assert await page.locator('#edit-dialog').is_hidden()
 
 

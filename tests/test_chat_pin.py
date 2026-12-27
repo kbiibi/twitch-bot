@@ -25,13 +25,13 @@ async def test_bare_command_posts_saved_text_once_and_audits(tmp_path):
     assert 'закреп' in RESERVED and '!закреп' in HELP
 
 
-async def test_viewers_bad_syntax_and_paused_bot_never_post(tmp_path):
+async def test_viewers_bad_syntax_and_disabled_command_never_post(tmp_path):
     pinner=SimpleNamespace(send_and_pin=AsyncMock())
     with CommandStore(tmp_path/'db') as store:
         service=CommandService(store=store,pinner=pinner)
         assert await service.execute('!закреп',actor_id='viewer')==[]
         with pytest.raises(InputError):await service.execute('!закреп extra',actor_id='mod',can_manage=True)
-        service.enabled = False
+        store.set_command_enabled('закреп',False)
         assert await service.execute('!закреп',actor_id='mod',can_manage=True)==[]
         pinner.send_and_pin.assert_not_awaited()
 

@@ -24,12 +24,14 @@ async def test_recency_tracks_add_edit_options_and_status_but_not_usage(tmp_path
         assert rows(store)['hello']['update_order']==initial['hello']['update_order']
         store.edit_command('hello','hello')
         store.set_options('hello',store.options('hello'))
+        store.set_command_enabled('hello',True)
         assert rows(store)['hello']['update_order']==initial['hello']['update_order']
         store.edit_command('hello','updated')
         edited=rows(store)['hello']['update_order']
         assert edited>initial['prediction']['update_order']
         store.set_options('hello',{'user_level':'everyone'})
         assert rows(store)['hello']['update_order']>edited
+        store.set_command_enabled('hello',False)
         store.edit_command('cs','new response')
         assert rows(store)['cs']['update_order']>rows(store)['hello']['update_order']
         state=rows(store)

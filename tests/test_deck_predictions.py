@@ -114,7 +114,7 @@ async def test_stale_card_cannot_stop_new_launch_and_paused_bot_can_stop_its_pre
         await service.execute_from_deck('!first');await service.execute_from_deck('!second')
         with pytest.raises(InputError):await service.deck_predictions.act('prediction-1','lock')
         api.manage_prediction.assert_not_awaited()
-        service.enabled=False
+        service.enabled=False;store.set_command_enabled('second',False)
         result=await service.deck_predictions.act('prediction-2','lock')
         assert result['status']=='LOCKED'
         api.manage_prediction.assert_awaited_once_with('prediction-2','lock',None)

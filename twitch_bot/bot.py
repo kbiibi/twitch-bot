@@ -27,12 +27,8 @@ def can_manage_channel(message, channel):
     if bool(getattr(author, "is_mod", False)):
         return True
     tags = getattr(message, "tags", None)
-    if isinstance(tags, Mapping):
-        if str(tags.get("mod", "0")) == "1":
-            return True
-        # TwitchIO may leave badges only in the raw IRC tags.
-        if "mod" not in tags and "moderator/1" in str(tags.get("badges", "")).split(","):
-            return True
+    if isinstance(tags, Mapping) and str(tags.get("mod", "0")) == "1":
+        return True
     badges = getattr(author, "badges", None)
     return isinstance(badges, Mapping) and "moderator" in badges
 
@@ -88,13 +84,7 @@ class StreamBot(commands.Bot):
             return
         own_login=getattr(console,"bot_login",None) or getattr(self,"nick","")
         if isinstance(own_login,str) and own_login.casefold()!=self.config.channel.casefold() and actor_name.casefold()==own_login.casefold():
-            # The same moderator may type manually in a separate Twitch client.
-            message_id = (getattr(message, "tags", None) or {}).get("id")
-            if not message_id or not message.content.lstrip().startswith("!"):
-                return
-            api = self.service.events
-            if message_id in getattr(api, "sent_message_ids", ()) or message.content in getattr(api, "pending_messages", ()):
-                return
+            return  # Messages sent through Helix must not execute this bot's commands.
         # User-id is optional for ordinary chat; login is a fallback cooldown key.
         actor_id = str(getattr(author, "id", None) or "login:" + actor_name.lower())
         allowed = can_manage_channel(message, self.config.channel)
@@ -102,9 +92,7 @@ class StreamBot(commands.Bot):
             replies = await self.service.execute(message.content, actor_id=actor_id, actor_name=actor_name,
                 can_manage=allowed, roles=command_roles(message,self.config.channel),
                 message_id=str((getattr(message,"tags",{}) or {}).get("id", "")))
-        except InputError as exc:
-            if allowed and message.content.lstrip().startswith("!"):
-                log.info("Команда отклонена для %s (%s)", actor_name, type(exc).__name__)
+        except InputError:
             replies = []
         except AutoModError as exc:
             log.error("AutoMod %s%s", exc, " " + exc.hint if exc.hint else "")

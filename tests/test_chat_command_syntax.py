@@ -20,10 +20,10 @@ def chat(tmp_path):
         yield store,service,api,bot,channel
 
 
-async def send(chat,content,*,mod=True,vip=False,login=None):
+async def send(chat,content,*,mod=True,vip=False):
     _,_,_,bot,channel=chat
     channel.send.reset_mock()
-    author=SimpleNamespace(id='12' if mod else '34',name=login or ('moderator' if mod else 'viewer'),is_mod=mod,badges={'vip':'1'} if vip else {})
+    author=SimpleNamespace(id='12' if mod else '34',name='moderator' if mod else 'viewer',is_mod=mod,badges={'vip':'1'} if vip else {})
     await StreamBot.event_message(bot,Message(content=content,author=author,channel=channel,tags={}))
     return [call.args[0] for call in channel.send.await_args_list]
 
@@ -92,12 +92,15 @@ async def test_invalid_random_phrase_definitions_are_silent_and_atomic(chat,body
     assert store.get('old')=='unchanged'
 
 
-async def test_edit_preserves_flags_counter_name(chat):
+async def test_edit_preserves_flags_counter_name_and_disabled_state(chat):
     store,_,_,_,_=chat
     await send(chat,'!командадд !счёт --доступ=все --алиасы=hits -- $(count)')
     assert await send(chat,'!hits',mod=False)==['1']
+    store.set_command_enabled('счёт',False)
     assert await send(chat,'!командаизм !hits Вызовов: $(count)')==['Текст !счёт изменён']
+    assert not store.command_enabled('счёт')
     assert store.options('счёт')['aliases']==['hits']
+    store.set_command_enabled('счёт',True)
     assert await send(chat,'!hits',mod=False)==['Вызовов: 2']
     assert store.get('hits') is None
 
@@ -305,42 +308,3 @@ async def test_failed_custom_pin_does_not_confirm_chain_or_count(chat):
     service.pinner.send_and_pin.assert_awaited_once_with("Новость 1")
     assert store.counter("анонс") == 0
     assert store.audit_entries()["entries"][0]["status"] == "failed"
-
-
-async def test_category_access_after_restart_with_raw_moderator_badge(tmp_path, caplog):
-    path = tmp_path / "restart.sqlite"
-    with CommandStore(path) as store:
-        store.add_category("au", "Among Us", "1")
-        store.set_setting("staff_chat_enabled", "0")
-    with CommandStore(path) as store:
-        api = SimpleNamespace(set_category=AsyncMock(return_value="Among Us"))
-        service = CommandService(store=store, events=api)
-        bot = SimpleNamespace(config=Config("client", "token", "streamer"), service=service)
-        channel = SimpleNamespace(name="streamer", send=AsyncMock())
-        author = SimpleNamespace(name="kbiibiiisi", id="1", is_mod=False, badges={})
-
-        async def receive(content):
-            await StreamBot.event_message(bot, Message(content=content, author=author,
-                channel=channel, tags={"badges": "moderator/1,subscriber/6"}))
-
-        await receive("!au")
-        await receive("!g among us")
-        assert [c.args for c in api.set_category.await_args_list] == [("Among Us",), ("among us",)]
-        channel.send.reset_mock()
-        caplog.set_level("INFO")
-        service.enabled = False
-        await receive("!g among us")
-        assert "бот на паузе" in caplog.text
-        service.enabled = True
-        channel.send.assert_not_awaited()
-
-
-async def test_removed_staff_switch_cannot_block_moderators_or_streamer(chat):
-    store, *_ = chat
-    store.set_setting("staff_chat_enabled", "0")
-    assert "!доступкоманд" not in HELP
-    assert await send(chat, "!доступкоманд выкл", login="kbiibiiisi") == []
-    assert await send(chat, "!командадд !test ответ")
-    assert await send(chat, "!test", login="streamer", mod=False) == ["ответ"]
-    assert await send(chat, "!test", mod=False) == []
-    assert await send(chat, "!командел !test", login="streamer", mod=False)

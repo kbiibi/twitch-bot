@@ -11,7 +11,6 @@ from .custom_commands import command_name, RESERVED, DEFAULT_PIN_TEXT
 from .events import choices, event_definition, prediction_template, poll_template, duration_seconds
 from .moderation import definition as parse_rule, matches, normalize, SCOPE
 
-log = logging.getLogger(__name__)
 CATEGORY_SHORTCUTS = {"mc": "Minecraft", "rb": "ROBLOX", "cs": "Counter-Strike", "j": "Just Chatting"}
 # Keep help synchronized with the registered built-in command names.
 HELP = 'Команды: ' + ' | '.join(f'!{name}' for name in sorted(RESERVED))
@@ -110,7 +109,7 @@ class CommandService:
             deadline=time.monotonic()+0.03
             for row in rows:
                 if time.monotonic()>deadline:break
-                if row['kind']=='text' and row['options']['response_type'] in {'say','action'} and level>=LEVELS[row['options']['user_level']] and matches_message(row['options'],content):
+                if row['kind']=='text' and row['options']['response_type'] in {'say','action'} and row['enabled'] and level>=LEVELS[row['options']['user_level']] and matches_message(row['options'],content):
                     content='!'+row['name']+' '+content
                     parts=content.split(maxsplit=1)
                     break
@@ -122,8 +121,6 @@ class CommandService:
         content='!'+name+(' '+arguments if arguments else '')
         if name in _chain or len(_chain)>=5:raise InputError('Циклический вызов команд')
         if name not in RESERVED and self.store.get(name) is None and self.store.get_category(name) is None and self.store.get_prediction(name) is None and self.store.get_poll(name) is None:
-            if source == "chat" and can_manage:
-                log.info("Команда не найдена в активной базе для %s", actor_name)
             return []
         options=self.store.options(name)
         arguments_context=dict(actor_id=actor_id,actor_name=actor_name,can_manage=can_manage,source=source,
@@ -141,7 +138,7 @@ class CommandService:
         handled = False
         for row in self.store.list_commands():
             name, options = row['name'], row['options']
-            if row['kind'] != 'text' or options['response_type'] not in {'say', 'action'}:
+            if row['kind'] != 'text' or options['response_type'] not in {'say', 'action'} or not row['enabled']:
                 continue
             try:
                 if not has_number_game(row['value']):continue
@@ -154,7 +151,7 @@ class CommandService:
             async with lock:
                 # Another message may have won while this one was waiting.
                 state = self.store.game_state(name)
-                if not self.enabled or not state or state.get('finished'):
+                if not self.enabled or not self.store.command_enabled(name) or not state or state.get('finished'):
                     continue
                 now = self.clock()
                 if self.command_limits.get((name,None),float('-inf')) + options['global_cooldown'] > now or self.command_limits.get((name,actor_id),float('-inf')) + options['user_cooldown'] > now:
@@ -181,28 +178,18 @@ class CommandService:
         from .command_templates import LEVELS, Template, ActionReply, CommandResult
         options=self.store.options(name)
         level=self.command_level(actor_name=actor_name,can_manage=can_manage,roles=roles,source=source)
-        def skip(reason):
-            if source == "chat" and can_manage:
-                log.info("!%s для %s пропущена — %s", name, actor_name, reason)
-            return []
-
-        if level < LEVELS[options['user_level']]:
-            return skip("недостаточная роль Twitch")
-        if not self.enabled and name != 'вкл':
-            return skip("бот на паузе")
+        if level<LEVELS[options['user_level']]:return []
+        if not self.store.command_enabled(name) or (not self.enabled and name!='вкл'):return []
         now=self.clock()
-        if self.command_limits.get((name,None),float('-inf'))+options['global_cooldown']>now or self.command_limits.get((name,actor_id),float('-inf'))+options['user_cooldown']>now:
-            return skip('действует задержка')
+        if self.command_limits.get((name,None),float('-inf'))+options['global_cooldown']>now or self.command_limits.get((name,actor_id),float('-inf'))+options['user_cooldown']>now:return []
         template=Template(self,name,arguments,actor_name or actor_id,actor_id,message_id=message_id)
         if options['stream_status']!='both':
             if not self.events:raise InputError('Для условий стрима нужен Twitch API')
             streams=await self.events.request('GET','/streams',params={'user_id':await self.events.channel()})
-            if bool(streams.get('data')) != (options['stream_status']=='online'):
-                return skip('не подходит статус трансляции')
+            if bool(streams.get('data')) != (options['stream_status']=='online'):return []
         if options['title_keywords']:
             title=(await template.channel_info()).get('title','').casefold()
-            if not any(word.strip().casefold() in title for word in options['title_keywords'].split('|') if word.strip()):
-                return skip('не подходит название трансляции')
+            if not any(word.strip().casefold() in title for word in options['title_keywords'].split('|') if word.strip()):return []
         text=self.store.get(name)
         if text is None:
             replies=await self._execute_audited(content,actor_id=actor_id,actor_name=actor_name,can_manage=can_manage,source=source)
@@ -341,6 +328,8 @@ class CommandService:
         parts = content.strip().split(maxsplit=1)
         name = parts[0][1:].casefold()
         arguments = parts[1].strip() if len(parts) == 2 else ""
+        if self.store and not self.store.command_enabled(name):
+            return []
         if not self.enabled and name != "вкл":
             return []
         if name in {"вкл", "выкл"}:

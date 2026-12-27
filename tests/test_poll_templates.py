@@ -86,6 +86,9 @@ async def test_poll_settings_edit_and_literal_text(tmp_path):
         store.set_options('poll',{'aliases':['vote'],'global_cooldown':10})
         now=[100]
         service=CommandService(store=store,events=api,clock=lambda:now[0])
+        store.set_command_enabled('poll',False)
+        assert await service.execute('!vote',actor_id='mod',can_manage=True)==[]
+        store.set_command_enabled('poll',True)
         await service.execute('!vote',actor_id='mod',can_manage=True)
         api.create.assert_awaited_once_with('polls','$(math 2+2)',['1','2'],duration=15)
         assert await service.execute('!poll',actor_id='mod',can_manage=True)==[]

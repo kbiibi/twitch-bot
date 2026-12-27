@@ -278,36 +278,3 @@ async def test_invalid_action_cannot_invoke_chat_or_moderation(text, sender, act
     channel.send_me.assert_not_awaited()
     chat.events.execute_slash.assert_not_awaited()
     chat.events.send_owner_message.assert_not_awaited()
-
-
-async def test_manual_bot_moderator_commands_ignore_legacy_restriction(tmp_path):
-    chat = console()
-    api = Helix(chat.config, None, {"user_id": "9", "scopes": ["user:write:chat"]})
-    api.channel_id = "42"
-    api.get_title = AsyncMock(return_value="Стрим")
-    channel = SimpleNamespace(name="streamer", send=AsyncMock())
-    with CommandStore(tmp_path / "chat.sqlite") as store:
-        service = CommandService(store=store, events=api)
-        bot = SimpleNamespace(chat_console=chat, config=chat.config, service=service)
-
-        async def receive(text, mid, login="my_bot"):
-            author = SimpleNamespace(name=login, id="9", is_mod=True)
-            await StreamBot.event_message(bot, SimpleNamespace(echo=False, author=author,
-                channel=channel, content=text, tags={"id": mid, "mod": "1"}))
-
-        store.set_setting("staff_chat_enabled", "0")
-        await receive("!t", "3")
-        channel.send.assert_awaited_once_with("Название стрима: Стрим")
-        await receive("!командадд !123 123", "4")
-        assert store.get("123") == "123"
-        await receive("!123", "5", "other_mod")
-        channel.send.assert_called_with("123")
-
-        async def post(*args, **kwargs):
-            await receive("!выкл", "6")
-            return {"data": [{"is_sent": True, "message_id": "6"}]}
-
-        api.request = post
-        await api.send_bot_message("!выкл")
-        await receive("!выкл", "6")
-        assert service.enabled
