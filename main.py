@@ -20,6 +20,7 @@ from twitch_bot.web import start_panel
 from twitch_bot.chat_console import ChatConsole
 from twitch_bot.chat_pin import ChatPin
 from twitch_bot.unban_events import UnbanEvents
+from twitch_bot.streaks import StreamStreaks
 
 log = logging.getLogger("twitch_bot")
 
@@ -43,7 +44,9 @@ async def run_chat(config, store):
         unban_events = UnbanEvents(events,store)
         console = ChatConsole(config, events, identity, store=store, unban_events=unban_events)
         pinner = ChatPin(events)
-        bot = StreamBot(config, CommandService(store=store, moderator=moderator, events=events, pinner=pinner), chat_console=console)
+        streaks = StreamStreaks(events, store)
+        service = CommandService(store=store, moderator=moderator, events=events, pinner=pinner, streaks=streaks)
+        bot = StreamBot(config, service, chat_console=console)
         console.attach(bot)
         stopped = asyncio.Event()
         loop = asyncio.get_running_loop()
@@ -67,16 +70,19 @@ async def run_chat(config, store):
         connection = asyncio.create_task(bot.start())
         validation = asyncio.create_task(validate_hourly())
         unbans = asyncio.create_task(unban_events.run())
+        watches = asyncio.create_task(streaks.listen())
+        attendance = asyncio.create_task(streaks.monitor(lambda: bot.chat_connected))
         stopping = asyncio.create_task(stopped.wait())
+        tasks = (connection, validation, stopping, unbans, watches, attendance)
         try:
             done, _ = await asyncio.wait({connection, stopping}, return_when=asyncio.FIRST_COMPLETED)
             if connection in done:
                 await connection
         finally:
             await panel.cleanup()
-            for task in (connection, validation, stopping, unbans):
+            for task in tasks:
                 task.cancel()
-            await asyncio.gather(connection, validation, stopping, unbans, return_exceptions=True)
+            await asyncio.gather(*tasks, return_exceptions=True)
 
 
 def main():

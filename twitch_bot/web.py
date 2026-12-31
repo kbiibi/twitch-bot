@@ -256,8 +256,7 @@ def create_app(service, channel, password, *, connected=lambda: False, public_ur
         return web.json_response({'text':rendered})
 
     async def delete(request):
-        from .custom_commands import command_name
-        name = command_name("!" + request.match_info["name"])
+        name = service.store.deletion_name("!" + request.match_info["name"])
         before = snapshot(service)
         if not service.store.delete_command(name):
             raise web.HTTPNotFound()

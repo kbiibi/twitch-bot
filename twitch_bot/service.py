@@ -17,8 +17,9 @@ HELP = 'Команды: ' + ' | '.join(f'!{name}' for name in sorted(RESERVED))
 
 
 class CommandService:
-    def __init__(self, *, clock=time.monotonic, store=None, moderator=None, events=None, pinner=None):
+    def __init__(self, *, clock=time.monotonic, store=None, moderator=None, events=None, pinner=None, streaks=None):
         self.store = store
+        self.streaks = streaks
         self._enabled = True
         self.casino_enabled = True
         self.pinner = pinner
@@ -338,6 +339,16 @@ class CommandService:
             return []
         if not self.enabled and name != "вкл":
             return []
+        if name == "стрик" and self.store and not self.store.has_custom_streak():
+            if self.streaks is None:
+                return []
+            try:
+                return [await self.streaks.reply(arguments, actor_id, actor_name)]
+            except InputError:
+                raise
+            except Exception as exc:
+                logging.getLogger(__name__).error("!стрик — ошибка статистики (%s)", type(exc).__name__)
+                return []
         if name in {"вкл", "выкл"}:
             if not can_manage:
                 return []
@@ -422,7 +433,7 @@ class CommandService:
             if len(definition) != 2:
                 raise InputError("Формат: !gamen !имя Игра. Например: !gamen !val VALORANT")
             if definition[0].casefold() == "удалить":
-                template = command_name(definition[1])
+                template = self.store.deletion_name(definition[1]) if self.store else command_name(definition[1])
                 if self.store is None:
                     raise UserError("Хранилище команд не подключено.")
                 if not self.store.delete_category(template):
@@ -526,7 +537,7 @@ class CommandService:
                 return []
             if len(arguments.split()) != 1:
                 raise InputError(f"Формат: !{name} !имя")
-            template = command_name(arguments)
+            template = self.store.deletion_name(arguments) if self.store else command_name(arguments)
             if self.store is None:
                 raise UserError("Хранилище команд не подключено. Перезапустите бота через main.py.")
             if name == "преддел":

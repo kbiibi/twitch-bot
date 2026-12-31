@@ -463,3 +463,20 @@ async def test_pin_preset_persists_without_allowing_viewers(extras_page):
     assert await page.locator('#edit-response-type').input_value() == 'pin'
     assert '$(1:)' in await page.locator('#edit-value').input_value()
     assert await page.locator('#edit-user-level option[value="vip"]').evaluate("option => option.disabled")
+
+
+async def test_streak_command_retains_public_role_when_editing(extras_page):
+    page = extras_page
+    await page.locator('a[data-page="commands"]').click()
+    await page.locator('[data-filter="builtin"]').click()
+    await page.get_by_role('button', name='Изменить текст !стрик', exact=True).click()
+    await page.locator("#edit-dialog").wait_for(state="visible")
+    assert await page.locator("#edit-user-level").input_value() == "everyone"
+    assert await page.locator("#edit-response-type").is_disabled()
+    assert await page.locator("#edit-message-triggers").is_hidden()
+    await page.locator("#edit-form button.primary").click()
+    await page.locator("#edit-dialog").wait_for(state="hidden")
+    state = await (await page.request.get(page.url.split("#", 1)[0].rstrip("/") + "/api/state")).json()
+    command = next(row for row in state["commands"] if row["name"] == "стрик")
+    assert command["options"]["user_level"] == "everyone"
+    assert command["options"]["user_cooldown"] == 10
