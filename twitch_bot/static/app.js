@@ -59,14 +59,15 @@ $("#panel").addEventListener("keydown",event=>{
   }
 });
 function navigate() {
-  const page=location.hash==="#balloon-game"?"balloon-game":location.hash==="#notebook"?"notebook":location.hash==="#chat"?"chat":location.hash.startsWith("#library")?"library":location.hash==="#moderation"?"moderation":location.hash==="#commands"?"commands":location.hash==="#launcher"?"launcher":"dashboard";
+  const page=location.hash==="#streaks"?"streaks":location.hash==="#balloon-game"?"balloon-game":location.hash==="#notebook"?"notebook":location.hash==="#chat"?"chat":location.hash.startsWith("#library")?"library":location.hash==="#moderation"?"moderation":location.hash==="#commands"?"commands":location.hash==="#launcher"?"launcher":"dashboard";
   const version=++navigationVersion;
   const change=()=>{
     if(version!==navigationVersion)return;
-    for(const id of ["dashboard","commands","launcher","moderation","library","chat","notebook","balloon-game"]) $("#"+id).hidden=page!==id;
+    for(const id of ["dashboard","commands","launcher","moderation","library","chat","streaks","notebook","balloon-game"]) $("#"+id).hidden=page!==id;
     if(page==="moderation") loadAudit();
     if(page==="library") window.openLibrary?.();
     if(page==="chat") window.openChat?.();
+    if(page==="streaks") window.openStreaks();
     if(page==="notebook") window.openNotebook?.();
     for(const link of document.querySelectorAll("nav a[data-page]")){
       const active=link.dataset.page===page;

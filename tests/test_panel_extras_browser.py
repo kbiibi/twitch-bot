@@ -1,6 +1,8 @@
 """Local panel interactions; no Twitch connection, browser profile or credentials."""
 import asyncio
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 import pytest
 pytest.importorskip('playwright.async_api')
 from playwright.async_api import async_playwright
@@ -8,12 +10,22 @@ from aiohttp.test_utils import TestServer
 from twitch_bot.custom_commands import CommandStore
 from twitch_bot.service import CommandService
 from twitch_bot.web import create_app
+from twitch_bot.streaks import StreamStreaks
 
 
 @pytest.fixture
 async def extras_page(tmp_path):
     with CommandStore(tmp_path/'panel.sqlite') as store:
-        async with TestServer(create_app(CommandService(store=store),'preview','preview-password')) as server:
+        async def users(method, path, *, params):
+            assert (method, path) == ("GET", "/users")
+            login = params["login"]
+            accounts = {"luna":"11", "twilight":"12", "x" * 25:"13"}
+            return {"data": [{"id": accounts[login], "login":login}] if login in accounts else []}
+
+        api = SimpleNamespace(channel=AsyncMock(return_value="42"), request=users)
+        tracker = StreamStreaks(api, store)
+        service = CommandService(store=store, streaks=tracker)
+        async with TestServer(create_app(service,'preview','preview-password')) as server:
             async with async_playwright() as runtime:
                 options={'headless':True}
                 if Path('/usr/bin/chromium').exists():
@@ -480,3 +492,58 @@ async def test_streak_command_retains_public_role_when_editing(extras_page):
     command = next(row for row in state["commands"] if row["name"] == "стрик")
     assert command["options"]["user_level"] == "everyone"
     assert command["options"]["user_cooldown"] == 10
+
+
+async def test_streak_panel_add_sort_edit_search_and_delete(extras_page):
+    page = extras_page
+    page.set_default_timeout(5000)
+    await page.locator('[data-page="chat"] + [data-page="streaks"]').click()
+    await page.get_by_text("Пока нет отметок.", exact=False).wait_for()
+    names = page.locator(".streak-person strong")
+    for login, count in [("@Luna", "9"), ("twilight", "21")]:
+        await page.locator("#streak-login").fill(login)
+        await page.locator("#streak-count").fill(count)
+        await page.locator("#streak-save").click()
+        await page.locator(".streak-person strong").filter(has_text=login.lower().lstrip("@")).wait_for()
+    assert await names.all_text_contents() == ["@twilight", "@luna"]
+    await page.get_by_role("button", name="Изменить · @luna").click()
+    assert not await page.locator("#streak-login").is_editable()
+    await page.locator("#streak-count").fill("100")
+    await page.locator("#streak-save").click()
+    await page.get_by_text("100", exact=True).wait_for()
+    await page.reload()
+    await names.first.wait_for()
+    assert await names.all_text_contents() == ["@luna", "@twilight"]
+    await page.set_viewport_size({"width":390, "height":844})
+    assert await page.locator("#streaks").evaluate("el=>el.scrollWidth <= el.clientWidth")
+    await page.locator("#streak-search").fill("@TwI")
+    assert await names.all_text_contents() == ["@twilight"]
+    assert await page.locator(".streak-rank").inner_text() == "02"
+    page.once("dialog", lambda dialog: dialog.accept())
+    await page.get_by_role("button", name="Убрать · @twilight").click()
+    await page.get_by_text("@luna", exact=True).wait_for()
+    assert await names.all_text_contents() == ["@luna"]
+
+
+async def test_streak_mobile_extremes_and_duplicate(extras_page):
+    page = extras_page
+    page.set_default_timeout(5000)
+    await page.set_viewport_size({"width":320, "height":640})
+    await page.locator("#sections-toggle").click()
+    await page.locator('[data-page="streaks"]').click()
+    await page.locator("#streak-login").fill("unknown")
+    await page.locator("#streak-count").fill("2147483647")
+    await page.locator("#streak-save").click()
+    await page.get_by_text("Такой логин не найден на Twitch.").wait_for()
+    name = "x" * 25
+    await page.locator("#streak-login").fill(name)
+    await page.locator("#streak-save").click()
+    await page.locator(".streak-person").wait_for()
+    assert await page.locator("#streaks").evaluate("el=>el.scrollWidth <= el.clientWidth")
+    await page.locator("#streak-login").fill("@" + name.upper())
+    await page.locator("#streak-count").fill("2")
+    await page.locator("#streak-save").click()
+    await page.get_by_text("Зритель уже в рейтинге.", exact=False).wait_for()
+    assert await page.locator(".streak-person").count() == 1
+    assert await page.locator("#streak-count").input_value() == "2"
+    assert "".join((await page.locator(".streak-value").inner_text()).split()) == "2147483647"

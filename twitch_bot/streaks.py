@@ -4,9 +4,10 @@ from datetime import datetime, timezone
 import logging
 import re
 import time
+from uuid import uuid4
 
 from . import eventsub
-from .errors import InputError
+from .errors import InputError, UserError
 
 log = logging.getLogger(__name__)
 NOTICE = "channel.chat.notification"
@@ -26,6 +27,10 @@ def create_tables(db):
         last_seq INTEGER NOT NULL DEFAULT 0, current INTEGER NOT NULL DEFAULT 0,
         best INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY(channel,viewer), UNIQUE(channel,login))""")
+    db.execute("""CREATE TABLE IF NOT EXISTS manual_streaks(
+        channel TEXT NOT NULL, viewer TEXT NOT NULL, stamp INTEGER NOT NULL,
+        count INTEGER NOT NULL CHECK(count BETWEEN 1 AND 2147483647), revision TEXT NOT NULL,
+        PRIMARY KEY(channel,viewer))""")
     db.execute("""CREATE TABLE IF NOT EXISTS watch_streaks(
         channel TEXT NOT NULL, message TEXT NOT NULL, viewer TEXT NOT NULL,
         stamp INTEGER NOT NULL, count INTEGER NOT NULL, PRIMARY KEY(channel,message))""")
@@ -37,6 +42,15 @@ def timestamp(value):
     if dt.tzinfo is None:
         raise ValueError("Missing Twitch time zone")
     return int(dt.timestamp() * 1000)
+
+
+class StreakConflict(UserError):
+    """The operator was looking at a different version of this entry."""
+
+
+def validate_count(count):
+    if type(count) is not int or not 1 <= count < 2**31:
+        raise InputError("Укажи целое число от 1 до 2 147 483 647.")
 
 
 class StreakBook:
@@ -92,6 +106,56 @@ class StreakBook:
                                        (self.channel, message, viewer, stamp, count)).rowcount
             if inserted:
                 self._identify(viewer, login, stamp)
+                # Ignore redeliveries and delayed events from before a manual correction.
+                self.db.execute("DELETE FROM manual_streaks WHERE channel=? AND viewer=? AND stamp<?",
+                                (self.channel, viewer, stamp))
+
+    def entries(self, viewer=None):
+        """One current watch count per account. Chat attendance is independent."""
+        where = "v.channel=? AND v.login IS NOT NULL" if viewer is None else "v.channel=? AND v.viewer=?"
+        args = (self.channel,) if viewer is None else (self.channel, viewer)
+        rows = self.db.execute(f"""SELECT v.viewer, v.login, coalesce(m.count,w.count) AS value,
+                coalesce(m.stamp,w.stamp), m.revision, w.message
+            FROM streak_viewers v
+            LEFT JOIN manual_streaks m ON m.channel=v.channel AND m.viewer=v.viewer
+            LEFT JOIN watch_streaks w ON w.rowid=(
+                SELECT rowid FROM watch_streaks WHERE channel=v.channel AND viewer=v.viewer
+                ORDER BY stamp DESC, rowid DESC LIMIT 1)
+            WHERE {where} AND (m.count IS NOT NULL OR w.count IS NOT NULL)
+            ORDER BY value DESC, v.login""", args)
+        return [dict(viewer=uid, login=login, count=count, stamp=stamp,
+                     source="manual" if revision else "twitch", version=revision or "twitch:" + message)
+                for uid, login, count, stamp, revision, message in rows]
+
+    def change_manual(self, viewer, login, stamp, count, version=None):
+        # Resolve Twitch IDs before taking the write lock. Recheck under the lock
+        # so a second tab or an incoming notification cannot be overwritten.
+        with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            current = self.entries(viewer)
+            if version is None:
+                if current:
+                    raise StreakConflict("Зритель уже в рейтинге. Нажми «Изменить» рядом с его логином.")
+                self._identify(viewer, login, stamp)
+                name = self.db.execute("SELECT login FROM streak_viewers WHERE channel=? AND viewer=?",
+                                       (self.channel, viewer)).fetchone()[0]
+                if name != login:
+                    raise StreakConflict("Логин зрителя изменился. Проверь его и повтори попытку.")
+            elif (not current or current[0]["version"] != version or current[0]["login"] != login):
+                raise StreakConflict("Серия изменилась. Проверь обновлённый рейтинг и повтори действие.")
+            if count is None:
+                if not current or current[0]["source"] != "manual":
+                    raise InputError("Удалить можно только ручную запись.")
+                self.db.execute("DELETE FROM manual_streaks WHERE channel=? AND viewer=?", (self.channel, viewer))
+                # Remove the identity only if it was created solely for this manual entry.
+                self.db.execute("""DELETE FROM streak_viewers WHERE channel=? AND viewer=? AND total=0
+                    AND NOT EXISTS (SELECT 1 FROM watch_streaks WHERE channel=? AND viewer=?)""",
+                    (self.channel, viewer, self.channel, viewer))
+                return
+            if current and current[0]["stamp"] > stamp:
+                raise StreakConflict("Отметка новее времени сервера. Проверь часы и повтори попытку.")
+            self.db.execute("""INSERT OR REPLACE INTO manual_streaks(channel,viewer,stamp,count,revision)
+                               VALUES(?,?,?,?,?)""", (self.channel, viewer, stamp, count, uuid4().hex))
 
     def visit(self, seq, viewer, login, stamp):
         with self.db:
@@ -107,13 +171,16 @@ class StreakBook:
         stream = self._stream()
         finished = stream[3] - (not stream[4]) if stream else 0
         if target == "топ":
-            records = self.db.execute("""SELECT v.login, max(w.count) AS best FROM watch_streaks w
+            records = self.db.execute("""WITH records AS (
+                SELECT channel,viewer,count FROM watch_streaks WHERE channel=?
+                UNION ALL SELECT channel,viewer,count FROM manual_streaks WHERE channel=?)
+                SELECT v.login, max(w.count) AS best FROM records w
                 JOIN streak_viewers v ON w.channel=v.channel AND w.viewer=v.viewer
-                WHERE w.channel=? AND v.login IS NOT NULL GROUP BY w.viewer
-                ORDER BY best DESC, v.login LIMIT 5""", (self.channel,))
+                WHERE v.login IS NOT NULL GROUP BY w.viewer
+                ORDER BY best DESC, v.login LIMIT 5""", (self.channel, self.channel))
             top = [f"{login} — {count}" for login, count in records]
             if top:
-                return "Рекорды Twitch по отметкам · " + " · ".join(top)
+                return "Рекорды серий по отметкам · " + " · ".join(top)
             rows = self.db.execute("""SELECT login,current FROM streak_viewers
                 WHERE channel=? AND last_seq>=? AND current>0 AND login IS NOT NULL
                 ORDER BY current DESC, total DESC, login LIMIT 5""", (self.channel, finished - GRACE))
@@ -137,11 +204,12 @@ class StreakBook:
             return f"@{key if target else actor_name} — пока нет данных о серии."
         uid, login, last, current, best, total = row
         parts = [f"@{login or actor_name}"]
-        shared = self.db.execute("""SELECT count,stamp FROM watch_streaks WHERE channel=? AND viewer=?
-            ORDER BY stamp DESC LIMIT 1""", (self.channel, uid)).fetchone()
+        shared = self.entries(uid)
         if shared:
-            date = datetime.fromtimestamp(shared[1] / 1000, timezone.utc).strftime("%d.%m.%Y")
-            parts.append(f"Twitch — {shared[0]} (последняя отметка {date} UTC)")
+            entry = shared[0]
+            date = datetime.fromtimestamp(entry["stamp"] / 1000, timezone.utc).strftime("%d.%m.%Y")
+            source = "Вручную" if entry["source"] == "manual" else "Twitch"
+            parts.append(f"{source} — {entry['count']} (последняя отметка {date} UTC)")
         else:
             parts.append("Twitch — нет отметки")
         if total:
@@ -167,10 +235,39 @@ class StreamStreaks:
         self.unavailable = False
         self.lock = asyncio.Lock()
 
-    async def _open(self):
+    async def open_book(self):
         if self.book is None:
             self.book = StreakBook(self.store.connection, await self.api.channel())
         return self.book
+
+    async def add_manual(self, login, count):
+        validate_count(count)
+        login = login.strip().removeprefix("@") if isinstance(login, str) else ""
+        if not LOGIN.fullmatch(login):
+            raise InputError("Укажи логин Twitch без ссылки, например @viewer.")
+        login = login.lower()
+        book = await self.open_book()
+        stamp = int(self.clock() * 1000)
+        result = await self.api.request("GET", "/users", params={"login": login})
+        users = result.get("data") if isinstance(result, dict) else None
+        if users == []:
+            raise InputError("Такой логин не найден на Twitch.")
+        user = users[0] if isinstance(users, list) and len(users) == 1 else None
+        if (not isinstance(user, dict) or user.get("login") != login
+                or not isinstance(user.get("id"), str) or not USER_ID.fullmatch(user["id"])):
+            raise UserError("Не удалось проверить логин на Twitch. Попробуй ещё раз.")
+        book.change_manual(user["id"], login, stamp, count)
+
+    async def edit_manual(self, viewer, data, *, remove=False):
+        login, version = data.get("login"), data.get("version")
+        if (not USER_ID.fullmatch(viewer) or not isinstance(login, str) or not LOGIN.fullmatch(login)
+                or not isinstance(version, str) or not version):
+            raise InputError("Выбери зрителя из рейтинга.")
+        count = data.get("count")
+        if not remove:
+            validate_count(count)
+        book = await self.open_book()
+        book.change_manual(viewer, login, int(self.clock() * 1000), None if remove else count, version)
 
     def record(self, message):
         """Only server-delivered Watch Streaks, never resubs, user text or relay events."""
@@ -209,7 +306,7 @@ class StreamStreaks:
             return
         while True:
             try:
-                book = await self._open()
+                book = await self.open_book()
                 connection = await eventsub.connect(self.api, eventsub.ENDPOINT, {
                     "type": NOTICE, "version": "1",
                     "condition": {"broadcaster_user_id": book.channel, "user_id": self.api.bot_id},
@@ -256,7 +353,7 @@ class StreamStreaks:
             self.checking = True
             try:
                 async with asyncio.timeout(6):
-                    book = await self._open()
+                    book = await self.open_book()
                     response = await self.api.request("GET", "/streams", params={"user_id": book.channel})
                 rows = response["data"]
                 if not isinstance(rows, list) or len(rows) > 1 or (rows and not isinstance(rows[0], dict)):

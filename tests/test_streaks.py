@@ -270,3 +270,130 @@ async def test_failure_after_welcome_isolated_from_chat(setup, caplog):
     s.api.request.side_effect = None
     assert await chat(s, "!стрик")
     assert "secret" not in caplog.text
+
+
+@pytest.fixture
+async def streak_panel(setup):
+    from aiohttp.test_utils import TestClient, TestServer
+    from twitch_bot.web import create_app
+
+    app = create_app(setup.bot.service, "streamer", "password")
+    async with TestClient(TestServer(app)) as client:
+        for method, path in (("GET", ""), ("POST", ""), ("PUT", "/10"), ("DELETE", "/10")):
+            assert (await client.request(method, "/api/streaks" + path, json={})).status == 401
+        assert (await client.post("/api/login", json={"password": "password"})).status == 200
+        yield client
+
+
+async def test_manual_ranking_persistence_order_and_duplicates(setup, streak_panel, tmp_path):
+    s, client = setup, streak_panel
+    s.api.bot_scopes.clear()
+    ids = {"viewer": "10", "zed": "13", "amy": "12"}
+
+    async def lookup(method, path, *, params):
+        assert (method, path) == ("GET", "/users")
+        login = params["login"]
+        return {"data": [{"id": ids[login], "login": login}]}
+
+    s.api.request.side_effect = lookup
+    assert (await (await client.get("/api/streaks")).json()) == {"entries": []}
+    for login, number in [(" @Viewer ", 9), ("zed", 100), ("Amy", 100)]:
+        response = await client.post("/api/streaks", json={"login": login, "count": number})
+        assert response.status == 200
+    entries = (await response.json())["entries"]
+    assert [(e["login"], e["count"]) for e in entries] == [("amy", 100), ("zed", 100), ("viewer", 9)]
+    assert all(e["source"] == "manual" for e in entries)
+    duplicate = await client.post("/api/streaks", json={"login": "VIEWER", "count": 500})
+    assert duplicate.status == 409
+    assert not s.db.in_transaction
+    assert "Вручную — 9" in s.tracker.book.summary("", "10", "viewer")
+    assert "amy — 100 · zed — 100 · viewer — 9" in s.tracker.book.summary("топ", None, None)
+    assert s.db.execute("SELECT COUNT(*) FROM watch_streaks").fetchone()[0] == 0
+    with CommandStore(tmp_path / "bot.db") as store:
+        assert StreakBook(store.connection, "42").entries() == entries
+        assert StreakBook(store.connection, "43").entries() == []
+    s.tracker.book.visit(1, "10", "renamed", (START + 3) * 1000)
+    assert s.tracker.book.entries()[-1]["login"] == "renamed"
+    assert (await client.delete("/api/streaks/10", json=entries[-1])).status == 409
+
+
+async def test_manual_snapshot_stale_edit_and_restore_twitch(setup, streak_panel):
+    s, client = setup, streak_panel
+    await s.tracker.refresh()
+    s.tracker.book.visit(1, "10", "viewer", START * 1000)
+    s.tracker.record(notice())
+    original, = s.tracker.book.entries()
+    path = "/api/streaks/10"
+    assert (await client.delete(path, json=original)).status == 400
+    assert (await client.put(path, json={**original, "count": None})).status == 400
+    response = await client.put(path, json={**original, "count": 26})
+    manual, = (await response.json())["entries"]
+    assert manual["count"] == 26 and manual["source"] == "manual"
+    result, = await chat(s, "!стрик")
+    assert "Вручную — 26" in result and "Серия чата — 1" in result
+    assert (await client.put(path, json=original)).status == 409
+    response = await client.put(path, json={**manual, "count": 32})
+    edited, = (await response.json())["entries"]
+    assert edited["version"] != manual["version"]  # Same millisecond.
+    assert (await client.delete(path, json=manual)).status == 409
+    response = await client.delete(path, json=edited)
+    assert (await response.json())["entries"] == [original]
+    assert "Twitch — 12" in s.tracker.book.summary("@viewer", None, None)
+    assert (await client.put(path, json={**original, "count": 40})).status == 200
+    latest, = s.tracker.book.entries()
+    s.tracker.record(notice("late", 4, START - 1))
+    s.tracker.record(notice("a", 12, START + 10))  # Redelivery, same message ID.
+    assert s.tracker.book.entries() == [latest]
+    s.tracker.record(notice("new", 3, START + 2))
+    assert (await client.put(path, json=latest)).status == 409
+    assert (await client.delete(path, json=latest)).status == 409
+    entry, = s.tracker.book.entries()
+    assert entry["count"] == 3 and entry["source"] == "twitch"
+    assert "Серия чата — 1" in s.tracker.book.summary("@viewer", None, None)
+
+
+async def test_manual_invalid_input_and_lookup_failures_do_not_write(setup, streak_panel):
+    s, client = setup, streak_panel
+    path = "/api/streaks"
+    for login in [False, {}, "", "  ", "друг", "x x", "@@name", "a" * 26, "<b>"]:
+        assert (await client.post(path, json={"login": login, "count": 18})).status == 400
+    for count in [None, "2", 0, -1, True, 2.5, 2**31]:
+        assert (await client.post(path, json={"login": "viewer", "count": count})).status == 400
+    s.api.request.assert_not_awaited()
+    data = {"login": "viewer", "count": 10}
+    for bad in [{"data": []}, {}, {"data": [{"login": "other", "id": "10"}]},
+                {"data": [{"login": "viewer", "id": None}]}, UserError("Нет ответа Twitch.")]:
+        s.api.request.side_effect = [bad]
+        response = await client.post(path, json=data)
+        assert response.status == 400 and (await response.json())["error"]
+    assert (await client.put(path + "/10", json=data)).status == 400
+    assert s.db.execute("SELECT COUNT(*) FROM streak_viewers").fetchone()[0] == 0
+    assert s.tracker.book.entries() == []
+
+
+async def test_manual_storage_failure_rolls_back_identity(setup, streak_panel):
+    s, client = setup, streak_panel
+    s.api.request.return_value = {"data": [{"id": "10", "login": "viewer"}]}
+    s.db.execute("""CREATE TRIGGER fail_write BEFORE INSERT ON manual_streaks
+                    BEGIN SELECT RAISE(ABORT, 'simulated failure'); END""")
+    response = await client.post("/api/streaks", json={"login": "viewer", "count": 42})
+    assert response.status == 503
+    assert s.db.execute("SELECT COUNT(*) FROM streak_viewers").fetchone()[0] == 0
+    assert not s.db.in_transaction
+
+
+async def test_manual_concurrent_add_then_delete_without_twitch(setup, streak_panel):
+    s, client = setup, streak_panel
+    s.api.request.return_value = {"data": [{"id": "10", "login": "viewer"}]}
+    results = await asyncio.gather(*(
+        client.post("/api/streaks", json={"login": "viewer", "count": n}) for n in (10, 20)))
+    assert sorted(response.status for response in results) == [200, 409]
+    entry, = s.tracker.book.entries()
+    assert (await client.delete("/api/streaks/10", json=entry)).status == 200
+    assert s.tracker.book.entries() == []
+    assert "пока нет данных" in s.tracker.book.summary("@viewer", None, None)
+    s.tracker.book.visit(1, "10", "viewer", START * 1000)
+    assert (await client.post("/api/streaks", json={"login": "viewer", "count": 5})).status == 200
+    entry, = s.tracker.book.entries()
+    assert (await client.delete("/api/streaks/10", json=entry)).status == 200
+    assert "Серия чата — 1" in s.tracker.book.summary("@viewer", None, None)
