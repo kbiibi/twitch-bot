@@ -15,14 +15,13 @@ DEFAULT_OPTIONS = {'user_level':'moderator','response_type':'say','global_cooldo
 LEVELS = {'everyone':0,'subscriber':1,'vip':2,'moderator':3,'broadcaster':4}
 
 
-def validate_options(options, kind, *, public_builtin=False):
+def validate_options(options, kind):
     if not isinstance(options,dict) or set(options)-set(DEFAULT_OPTIONS):
         raise InputError('Неизвестные настройки команды')
     result={**DEFAULT_OPTIONS,**options}
     if not isinstance(result['user_level'],str) or result['user_level'] not in LEVELS or not isinstance(result['response_type'],str) or result['response_type'] not in {'say','action','command','moderation','pin'}:
         raise InputError('Неверная роль или тип ответа')
-    if kind != 'text' and (result['response_type'] != 'say' or
-                           (not public_builtin and LEVELS[result['user_level']] < 3)):
+    if kind!='text' and (LEVELS[result['user_level']]<3 or result['response_type']!='say'):
         raise InputError('Действия канала доступны только модераторам и стримеру')
     if result['response_type'] in {'moderation','pin'} and LEVELS[result['user_level']]<3:
         raise InputError('Модерация и закрепление доступны только модераторам и стримеру')

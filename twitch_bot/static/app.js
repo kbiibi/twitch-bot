@@ -6,7 +6,6 @@ let state, filter = "recent", busy = false, editing = null;
 let auditChannel=null;
 let auditRows = [], auditNext = null, auditRequest = 0, auditMoreLoaded = false, actorEditing = null;
 const descriptions = {
-  "стрик":"Серия Twitch и активность в чате · @логин или топ",
   "закреп":"Отправить сохранённый текст и закрепить сообщение",
   "вкл":"Включить бота", "выкл":"Приостановить бота", "помощь":"Список команд",
   "казвкл":"Включить режим казино (игры удалены)", "казвыкл":"Отключить режим казино",
@@ -59,15 +58,14 @@ $("#panel").addEventListener("keydown",event=>{
   }
 });
 function navigate() {
-  const page=location.hash==="#streaks"?"streaks":location.hash==="#balloon-game"?"balloon-game":location.hash==="#notebook"?"notebook":location.hash==="#chat"?"chat":location.hash.startsWith("#library")?"library":location.hash==="#moderation"?"moderation":location.hash==="#commands"?"commands":location.hash==="#launcher"?"launcher":"dashboard";
+  const page=location.hash==="#balloon-game"?"balloon-game":location.hash==="#notebook"?"notebook":location.hash==="#chat"?"chat":location.hash.startsWith("#library")?"library":location.hash==="#moderation"?"moderation":location.hash==="#commands"?"commands":location.hash==="#launcher"?"launcher":"dashboard";
   const version=++navigationVersion;
   const change=()=>{
     if(version!==navigationVersion)return;
-    for(const id of ["dashboard","commands","launcher","moderation","library","chat","streaks","notebook","balloon-game"]) $("#"+id).hidden=page!==id;
+    for(const id of ["dashboard","commands","launcher","moderation","library","chat","notebook","balloon-game"]) $("#"+id).hidden=page!==id;
     if(page==="moderation") loadAudit();
     if(page==="library") window.openLibrary?.();
     if(page==="chat") window.openChat?.();
-    if(page==="streaks") window.openStreaks();
     if(page==="notebook") window.openNotebook?.();
     for(const link of document.querySelectorAll("nav a[data-page]")){
       const active=link.dataset.page===page;
@@ -393,14 +391,11 @@ function getEditorOptions(prefix){
  aliases:value("aliases").split(",").map(s=>s.trim()).filter(Boolean),stream_status:value("stream-status"),title_keywords:value("title-keywords"),
  keywords:value("keywords").split("|").map(s=>s.trim()).filter(Boolean),regex:value("regex"),success_response:value("success-response")};
 }
-function publicStreak(prefix){
- return prefix==="edit" && editing?.kind==="builtin" && editing.name==="стрик";
-}
 function syncEditorKind(prefix,kind){
  const text=kind==="text",type=$("#"+prefix+"-response-type"),level=$("#"+prefix+"-user-level");
  type.disabled=!text;if(!text)type.value="say";
- [...level.options].forEach(option=>option.disabled=!text&&!publicStreak(prefix)&&["everyone","subscriber","vip"].includes(option.value));
- if(!text&&!publicStreak(prefix)&&["everyone","subscriber","vip"].includes(level.value))level.value="moderator";
+ [...level.options].forEach(option=>option.disabled=!text&&["everyone","subscriber","vip"].includes(option.value));
+ if(!text&&["everyone","subscriber","vip"].includes(level.value))level.value="moderator";
  document.querySelector(`[data-template-tools="${prefix}"]`).hidden=!text;
  $("#"+prefix+"-preview-button").closest("details").hidden=!text;
  if(!text){$("#"+prefix+"-keywords").value="";$("#"+prefix+"-regex").value="";}
@@ -411,7 +406,7 @@ function syncResponseType(prefix){
  const type=$("#"+prefix+"-response-type").value;
  const level=$("#"+prefix+"-user-level");
  if($("#"+prefix+"-dialog").dataset.commandKind==="text")$(prefix==="create"?"#value-label":"#edit-label").textContent={say:"Текст ответа",action:"Текст действия /me",command:"Вызов !команды",pin:"Текст закрепляемого сообщения",moderation:"Действие Twitch"}[type];
- [...level.options].forEach(option=>{if(["everyone","subscriber","vip"].includes(option.value))option.disabled=["moderation","pin"].includes(type)||(!publicStreak(prefix)&&$("#"+prefix+"-response-type").disabled);});
+ [...level.options].forEach(option=>{if(["everyone","subscriber","vip"].includes(option.value))option.disabled=["moderation","pin"].includes(type)||$("#"+prefix+"-response-type").disabled;});
  if(["moderation","pin"].includes(type)&&["everyone","subscriber","vip"].includes(level.value))level.value="moderator";
  $("#"+prefix+"-type-hint").textContent={say:"Бот отправит текст с подстановками.",action:"Бот отправит сообщение действием /me.",command:"Укажи !команду и аргументы. Вложенный вызов проверяет права автора; до 5 уровней.",pin:"Бот отправит и закрепит текст после подстановок. Только для стримера и модераторов. До 450 символов.",moderation:"Укажи /timeout, /ban, /unban, /warn или режим чата. Действие выполняет аккаунт бота через Twitch API и записывает в журнал."}[type];
  $("#"+prefix+"-success-label").hidden=!["command","moderation"].includes(type);
@@ -529,7 +524,7 @@ function renderDeck(){
     const description=document.createElement("span");description.className="tile-description";description.textContent=command.kind==="builtin"?(descriptions[command.name]||"Управление каналом"):command.value;
     run.append(heading,type,description);
     if(command.game_status){const status=document.createElement("span");status.className="tile-game-status";status.textContent=command.game_status.active?"Раунд идёт · пишите числа в чат":"Раунд завершён"+(command.game_status.winner?" · победитель "+command.game_status.winner:"");run.append(status);}
-    const args=document.createElement("input");args.type="text";args.className="deck-arguments";args.dataset.command=command.name;args.maxLength=1900;args.placeholder=command.name==="стрик"?"@логин или топ":"Аргументы, если нужны…";args.setAttribute("aria-label","Аргументы !"+command.name);args.value=argumentsByName.get(command.name)||"";
+    const args=document.createElement("input");args.type="text";args.className="deck-arguments";args.dataset.command=command.name;args.maxLength=1900;args.placeholder="Аргументы, если нужны…";args.setAttribute("aria-label","Аргументы !"+command.name);args.value=argumentsByName.get(command.name)||"";
     const output=document.createElement("output");output.className="tile-result";output.setAttribute("aria-live","polite");output.textContent=deckResults.get(command.name)||"";
     const execute=async()=>{
       if(run.disabled||busy)return;

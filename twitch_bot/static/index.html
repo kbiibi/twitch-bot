@@ -3,8 +3,6 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KbiibiiisiBot</title><script src="/assets/site-theme.js"></script><link rel="stylesheet" href="/assets/style.css"><link rel="stylesheet" href="/assets/twilight.css"><script defer src="/assets/login-transition.js"></script><script defer src="/assets/app.js"></script><script defer src="/assets/library.js"></script><script defer src="/assets/chat.js"></script><link rel="stylesheet" href="/assets/notebook.css"><script defer src="/assets/notebook.js"></script><script defer src="/assets/panel-extras.js"></script><script defer src="/assets/desktop-pony-engine.js"></script><script defer src="/assets/companion-motion.js"></script><script defer src="/assets/companion-audio.js"></script><script defer src="/assets/companion.js"></script><link rel="stylesheet" href="/assets/control-room.css"><link rel="stylesheet" href="/assets/companion.css"><link rel="stylesheet" href="/assets/site-theme.css"><link rel="stylesheet" href="/assets/balloon-game.css"><script defer src="/assets/balloon-game.js"></script>
 <link rel="icon" type="image/png" sizes="128x128" href="/assets/starlight-logo.png">
 <link rel="stylesheet" href="/assets/panel-polish.css">
-<link rel="stylesheet" href="/assets/streaks.css">
-<script defer src="/assets/streaks.js"></script>
 <script defer src="/assets/terminal.js"></script>
 </head>
 <body>
@@ -58,7 +56,6 @@
         <a href="#moderation" data-page="moderation">Журнал модерации</a>
         <a href="#library" data-page="library">Библиотека</a>
         <a href="#chat" data-page="chat">Чат канала</a>
-        <a href="#streaks" data-page="streaks">Серии просмотров</a>
       </nav>
     </details>
     <details class="leisure-navigation sidebar-group" data-nav-group="personal" open>
@@ -149,33 +146,6 @@
 </section>
 
 
-
-<section id="streaks" class="page" hidden>
-  <div class="page-heading">
-    <div><span class="prompt">~/streaks</span><h1>Серии просмотров</h1>
-      <p>Сколько эфиров подряд смотрел каждый зритель по последней отметке.</p>
-    </div>
-    <button class="secondary" id="streak-refresh">Обновить</button>
-  </div>
-  <form id="streak-form" autocomplete="off">
-    <h2 id="streak-title">Добавить зрителя</h2>
-    <fieldset>
-      <label>Логин Twitch<input id="streak-login" required maxlength="26" placeholder="@логин" autocapitalize="none" spellcheck="false"></label>
-      <label>Эфиров подряд<input id="streak-count" required type="number" inputmode="numeric" min="1" max="2147483647" step="1" placeholder="Например, 12"></label>
-      <button class="primary" id="streak-save">Добавить</button>
-      <button type="button" class="secondary" id="streak-cancel" hidden>Отмена</button>
-    </fieldset>
-    <p>Ручная запись видна в <code>!стрик</code> до следующей отметки зрителя в Twitch.</p>
-  </form>
-  <p id="streak-error" role="alert" hidden></p>
-  <div class="streak-tools">
-    <h2>Рейтинг <span id="streak-total"></span></h2>
-    <input type="search" id="streak-search" aria-label="Поиск по логину" placeholder="Поиск по логину" autocomplete="off">
-  </div>
-  <p id="streak-status" role="status">Загрузка рейтинга…</p>
-  <ol id="streak-list" aria-label="Зрители по убыванию серии"></ol>
-  <button type="button" id="streak-more" class="secondary" hidden>Показать ещё</button>
-</section>
 
 <section id="notebook" class="page" hidden><div class="page-heading"><div><span class="prompt">~/notebook</span><h1>Блокнот</h1><p>Записи и ссылки хранятся только в этом браузере.</p></div></div><div class="notebook"><div class="note-bar"><div id="note-tabs" aria-label="Страницы блокнота"></div><button id="note-add" class="secondary">＋ Страница</button></div><div class="note-body"><input id="note-title" aria-label="Название страницы" maxlength="100"><textarea id="note-text" aria-label="Текст страницы" placeholder="Запиши важное или вставь ссылку…"></textarea><div class="note-footer"><span id="note-status" role="status">Автоматическое сохранение в этом браузере</span><button id="note-delete" class="text-button">Удалить страницу</button></div><div id="note-links" aria-label="Ссылки из заметки"></div></div></div></section>
 <section id="balloon-game" class="page" data-game-state="idle" hidden>

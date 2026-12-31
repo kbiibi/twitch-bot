@@ -7,14 +7,12 @@ import re
 from pathlib import Path
 import secrets
 import socket
-import sqlite3
 import time
 from urllib.parse import urlsplit
 
 from aiohttp import web
 
 from .errors import UserError, InputError
-from .streaks import StreakConflict
 from .audit import PANEL_ACTOR, snapshot, diff
 
 STATIC = Path(__file__).with_name("static")
@@ -114,25 +112,6 @@ def create_app(service, channel, password, *, connected=lambda: False, public_ur
         response = web.json_response({"ok": True})
         response.del_cookie("bot_session")
         return response
-
-    async def streaks(request):
-        tracker = service.streaks
-        if tracker is None:
-            return web.json_response({"error": "Сбор серий не подключён."}, status=503)
-        try:
-            if request.method == "POST":
-                data = await payload(request)
-                await tracker.add_manual(data.get("login"), data.get("count"))
-            elif request.method in {"PUT", "DELETE"}:
-                await tracker.edit_manual(request.match_info["viewer"], await payload(request),
-                                          remove=request.method == "DELETE")
-            book = await tracker.open_book()
-            return web.json_response({"entries": book.entries()})
-        except StreakConflict as exc:
-            return web.json_response({"error": str(exc)}, status=409)
-        except sqlite3.Error:
-            logging.getLogger(__name__).exception("Ошибка базы данных серий просмотров")
-            return web.json_response({"error": "База серий недоступна. Обнови рейтинг и попробуй снова."}, status=503)
 
     async def state(request):
         return web.json_response({
@@ -277,7 +256,8 @@ def create_app(service, channel, password, *, connected=lambda: False, public_ur
         return web.json_response({'text':rendered})
 
     async def delete(request):
-        name = service.store.deletion_name("!" + request.match_info["name"])
+        from .custom_commands import command_name
+        name = command_name("!" + request.match_info["name"])
         before = snapshot(service)
         if not service.store.delete_command(name):
             raise web.HTTPNotFound()
@@ -402,10 +382,6 @@ def create_app(service, channel, password, *, connected=lambda: False, public_ur
     app.router.add_get("/api/rest/media/{season}/{episode}/{source_id}", rest_media)
     app.router.add_get("/api/rest/audio/{season}/{episode}/{source_id}", rest_media)
     app.router.add_get("/api/training/scenarios", training_cases)
-    app.router.add_get("/api/streaks", streaks)
-    app.router.add_post("/api/streaks", streaks)
-    app.router.add_put("/api/streaks/{viewer}", streaks)
-    app.router.add_delete("/api/streaks/{viewer}", streaks)
     app.router.add_get("/api/chat", live_chat)
     app.router.add_post("/api/chat/send", send_chat)
     app.router.add_get("/api/library", library_index)

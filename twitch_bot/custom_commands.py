@@ -4,12 +4,11 @@ from pathlib import Path
 import re
 import sqlite3
 from .automod import FILTERS
-from .streaks import create_tables as create_streak_tables
 from .errors import UserError, InputError
 
 DEFAULT_PIN_TEXT = "Телеграм - t.me/nikitaskalk / Донат - donationalerts.com/r/nikitasa_"
 
-RESERVED = {*FILTERS, "стрик", "закреп", "преддел", "пулладд", "пуллдел", "ам", "командел", "казвкл", "казвыкл", "вкл", "выкл", "командадд", "командаизм", "команданастр", "помощь", "банс", "пулл", "эндпулл", "пред", "предвин", "предз", "эндпред", "предадд", "t", "g", "mc", "rb", "cs", "j", "gamen"}
+RESERVED = {*FILTERS, "закреп", "преддел", "пулладд", "пуллдел", "ам", "командел", "казвкл", "казвыкл", "вкл", "выкл", "командадд", "командаизм", "команданастр", "помощь", "банс", "пулл", "эндпулл", "пред", "предвин", "предз", "эндпред", "предадд", "t", "g", "mc", "rb", "cs", "j", "gamen"}
 
 
 def command_name(value):
@@ -28,7 +27,6 @@ class CommandStore:
         try:
             self.connection.execute("PRAGMA journal_mode=WAL")
             self.connection.execute("BEGIN IMMEDIATE")
-            create_streak_tables(self.connection)
             existed = self.connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='custom_commands'").fetchone()
             self.connection.execute("""CREATE TABLE IF NOT EXISTS custom_commands(
                 name TEXT PRIMARY KEY, text TEXT NOT NULL, created_by TEXT NOT NULL,
@@ -278,21 +276,8 @@ class CommandStore:
         self.connection.execute("""INSERT INTO command_activity VALUES(?,strftime('%Y-%m-%dT%H:%M:%fZ','now'),?)
             ON CONFLICT(name) DO UPDATE SET updated_at=excluded.updated_at,revision=excluded.revision""", (name,revision))
 
-    def has_custom_streak(self):
-        # Never lower the permissions of a saved command that predates !стрик.
-        return self.connection.execute("""SELECT 1 FROM custom_commands WHERE name='стрик'
-            UNION ALL SELECT 1 FROM category_commands WHERE name='стрик'
-            UNION ALL SELECT 1 FROM prediction_commands WHERE name='стрик'
-            UNION ALL SELECT 1 FROM poll_commands WHERE name='стрик' LIMIT 1""").fetchone() is not None
-
-    def deletion_name(self, raw):
-        if raw.casefold() == "!стрик" and self.has_custom_streak():
-            return "стрик"
-        return command_name(raw)
-
     def list_commands(self):
-        builtins = RESERVED - {"стрик"} if self.has_custom_streak() else RESERVED
-        rows = [{"name": name, "kind": "builtin", "value": ""} for name in sorted(builtins)]
+        rows = [{"name": name, "kind": "builtin", "value": ""} for name in sorted(RESERVED)]
         for name, text in self.connection.execute("SELECT name,text FROM custom_commands ORDER BY name"):
             rows.append({"name": name, "kind": "text", "value": text})
         for name, payload in self.connection.execute("SELECT name,payload FROM prediction_commands ORDER BY name"):
@@ -389,14 +374,12 @@ class CommandStore:
         from .command_templates import DEFAULT_OPTIONS
         row = self.connection.execute("SELECT payload FROM command_options WHERE name=?", (name,)).fetchone()
         defaults={key:list(value) if isinstance(value,list) else value for key,value in DEFAULT_OPTIONS.items()}
-        if name == "стрик" and not self.has_custom_streak():
-            defaults.update(user_level="everyone", user_cooldown=10)
         return {**defaults, **(json.loads(row[0]) if row else {})}
 
     def validate_options(self, name, options, *, kind=None):
         from .command_templates import validate_options
         kind = kind or next((r["kind"] for r in self.list_commands() if r["name"] == name), "text")
-        checked = validate_options(options, kind, public_builtin=kind == "builtin" and name == "стрик")
+        checked = validate_options(options, kind)
         occupied = {r["name"] for r in self.list_commands() if r["name"] != name}
         for row in self.list_commands():
             if row["name"] != name: occupied.update(row["options"]["aliases"])

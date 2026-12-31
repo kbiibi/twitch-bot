@@ -87,12 +87,6 @@ class StreamBot(commands.Bot):
             return  # Messages sent through Helix must not execute this bot's commands.
         # User-id is optional for ordinary chat; login is a fallback cooldown key.
         actor_id = str(getattr(author, "id", None) or "login:" + actor_name.lower())
-        streaks = getattr(self.service, "streaks", None)
-        if streaks is not None:
-            try:
-                streaks.observe(actor_id, actor_name, getattr(message, "tags", None) or {})
-            except Exception as exc:
-                error_reference(exc, "учёта серий чата")
         allowed = can_manage_channel(message, self.config.channel)
         try:
             replies = await self.service.execute(message.content, actor_id=actor_id, actor_name=actor_name,
