@@ -6,8 +6,8 @@ import pytest
 from twitchio import Message
 from twitch_bot.bot import StreamBot
 from twitch_bot.config import Config
-from twitch_bot.custom_commands import command_name
-from twitch_bot.errors import UserError
+from twitch_bot.custom_commands import CommandStore, command_name
+from twitch_bot.errors import InputError, UserError
 from twitch_bot.helix import Helix
 from twitch_bot.service import CommandService
 
@@ -218,3 +218,61 @@ async def test_among_us_never_substitutes_another_release(server):
         with pytest.raises(UserError):
             await client(session, url).set_category("Among Us")
     assert all(row[0] == "GET" for row in received)
+
+
+async def test_saved_title_only_patches_title_on_invocation(server, tmp_path):
+    url, received, state = server
+    path = tmp_path / "commands.db"
+    mod = dict(actor_id="42", can_manage=True)
+    title = 'Вечер | "Among Us" — $(user) 🎮'
+    async with aiohttp.ClientSession() as session:
+        api = client(session, url)
+        with CommandStore(path) as store:
+            service = CommandService(store=store, events=api)
+            assert "!titlen" in (await service.execute("!помощь", **mod))[0]
+            assert await service.execute("!titlen !ночь " + title, actor_id="viewer") == []
+            assert store.get_title("ночь") is None
+            assert "сохранена" in (await service.execute("!TITLEN !Ночь " + title, **mod))[0]
+            assert not received
+        with CommandStore(path) as store:
+            service = CommandService(store=store, events=api)
+            assert await service.execute("!ночь", actor_id="viewer") == []
+            with pytest.raises(InputError):
+                await service.execute("!ночь Подмена", **mod)
+            assert not received
+            assert await service.execute("!НОЧЬ", **mod) == ["Название стрима изменено: " + title]
+            assert received == [("PATCH", "/channels", {"broadcaster_id": "42"}, {"title": title})]
+            await service.execute("!командаизм !ночь Ночной эфир", **mod)
+            assert len(received) == 1
+            state["patch_status"] = 403
+            with pytest.raises(UserError, match="Название не изменено"):
+                await service.execute("!ночь", **mod)
+            assert received[-1][-1] == {"title": "Ночной эфир"}
+            assert store.get_title("ночь") == "Ночной эфир"
+
+
+async def test_title_namespace_validation_and_deletion(tmp_path):
+    mod = dict(actor_id="42", can_manage=True)
+    with CommandStore(tmp_path / "commands.db") as store:
+        service = CommandService(store=store)
+        store.add_category("game", "Minecraft", "42")
+        store.set_options("game", {"aliases": ["play"]})
+        for definition in ["!game Other", "!play Other", "!titlen Test", "!t Test", "x Test",
+                           "!x", "!x One\nTwo", "!x " + "x" * 141, "удалить !game"]:
+            with pytest.raises(InputError):
+                await service.execute("!titlen " + definition, **mod)
+        assert store.get_category("game") == "Minecraft"
+        await service.execute("!titlen !x " + "я" * 140, **mod)
+        for command in ["!gamen !x Minecraft", "!командадд !x Ответ", "!titlen !x другое",
+                        "!пулладд !x Вопрос | Да | Нет", "!предадд !x Тест | Да | Нет",
+                        "!gamen удалить !x", "!команданастр !x доступ=все"]:
+            with pytest.raises(InputError):
+                await service.execute(command, **mod)
+        assert await service.execute("!titlen удалить !x", actor_id="viewer") == []
+        assert store.get_title("x") == "я" * 140
+        store.set_command_enabled("x", False)
+        await service.execute("!titlen удалить !X", **mod)
+        assert store.get_title("x") is None and store.command_enabled("x")
+        await service.execute("!titlen !x Новый эфир", **mod)
+        await service.execute("!командел !x", **mod)
+        assert store.get_title("x") is None

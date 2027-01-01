@@ -120,7 +120,7 @@ class CommandService:
         arguments=parts[1] if len(parts)>1 else ''
         content='!'+name+(' '+arguments if arguments else '')
         if name in _chain or len(_chain)>=5:raise InputError('Циклический вызов команд')
-        if name not in RESERVED and self.store.get(name) is None and self.store.get_category(name) is None and self.store.get_prediction(name) is None and self.store.get_poll(name) is None:
+        if not self.store.has_command(name):
             return []
         options=self.store.options(name)
         arguments_context=dict(actor_id=actor_id,actor_name=actor_name,can_manage=can_manage,source=source,
@@ -257,8 +257,8 @@ class CommandService:
         action = None if name == "t" and len(parts) == 1 else ACTIONS.get(name)
         if pin_text is not None:
             action = ACTIONS["закреп"]
-        if name == "gamen" and len(parts) == 2 and parts[1].split()[0].casefold() == "удалить":
-            action = "Удаление команды категории"
+        if name in {"gamen", "titlen"} and len(parts) == 2 and parts[1].split()[0].casefold() == "удалить":
+            action = "Удаление команды категории" if name == "gamen" else "Удаление команды названия стрима"
         if self.store and not action:
             if self.store.get_prediction(name):
                 action = "Создание прогноза по шаблону"
@@ -267,6 +267,8 @@ class CommandService:
             elif self.store.get_category(name):
                 is_category = True
                 action = "Изменение категории по команде"
+            elif self.store.get_title(name):
+                action = "Изменение названия стрима по команде"
         # !ам разрешить only explains an API limitation; it changes nothing.
         if name == "ам" and len(parts) > 1 and parts[1].split()[0].casefold() == "разрешить":
             action = None
@@ -415,27 +417,41 @@ class CommandService:
                 raise InputError(f"Формат: !{name}")
             self.casino_enabled = name == "казвкл"
             return ["Режим казино включён, но игровые команды сейчас удалены" if self.casino_enabled else "Режим казино отключён"]
-        if name == "gamen":
+        if name in {"gamen", "titlen"}:
             if not can_manage:
                 return []
             definition = arguments.split(maxsplit=1)
+            is_title = name == "titlen"
+            label = "названия стрима" if is_title else "категории"
             if len(definition) != 2:
+                if is_title:
+                    raise InputError("Формат: !titlen !имя Название стрима. Например: !titlen !вечер Вечерний стрим")
                 raise InputError("Формат: !gamen !имя Игра. Например: !gamen !val VALORANT")
-            if definition[0].casefold() == "удалить":
-                template = command_name(definition[1])
-                if self.store is None:
-                    raise UserError("Хранилище команд не подключено.")
-                if not self.store.delete_category(template):
-                    raise InputError(f"Команда смены категории !{template} не найдена")
-                return [f"Команда смены категории !{template} удалена"]
-            template = command_name(definition[0])
-            category = definition[1].strip()
-            if not 1 <= len(category) <= 100 or any(char in category for char in "\r\n\x00"):
-                raise InputError("Укажите название игры/категории длиной от 1 до 100 символов")
             if self.store is None:
                 raise UserError("Хранилище команд не подключено. Перезапустите через main.py.")
-            self.store.add_category(template,category,actor_id)
-            return [f"Команда !{template} сохранена: смена категории на «{category}». Вызов: !{template}"]
+            if definition[0].casefold() == "удалить":
+                template = command_name(definition[1])
+                delete = self.store.delete_title if is_title else self.store.delete_category
+                if not delete(template):
+                    raise InputError(f"Команда смены {label} !{template} не найдена")
+                return [f"Команда смены {label} !{template} удалена"]
+            template = command_name(definition[0])
+            value = definition[1].strip()
+            if is_title:
+                self.store.add_title(template, value, actor_id)
+            else:
+                if not 1 <= len(value) <= 100 or any(char in value for char in "\r\n\x00"):
+                    raise InputError("Укажите название игры/категории длиной от 1 до 100 символов")
+                self.store.add_category(template, value, actor_id)
+            return [f"Команда !{template} сохранена: смена {label} на «{value}». Вызов: !{template}"]
+        # Apply saved values literally through the same locked Helix path as !t and !g.
+        if self.store and can_manage and name not in RESERVED:
+            title = self.store.get_title(name)
+            category = self.store.get_category(name)
+            if title is not None or category is not None:
+                if arguments:
+                    raise InputError("Сохранённая команда вызывается без аргументов")
+                name, arguments = ("t", title) if title is not None else ("g", category)
         if name in {"t", "g"} or name in CATEGORY_SHORTCUTS:
             if not can_manage:
                 return []
@@ -567,20 +583,6 @@ class CommandService:
                 return []
             return [HELP]
         if self.store is not None:
-            category = self.store.get_category(name)
-            if category is not None:
-                if not can_manage:
-                    return []
-                if arguments:
-                    raise InputError("Сохранённая команда смены категории вызывается без аргументов")
-                if self.events is None:
-                    raise UserError("Twitch API не подключён. Перезапустите через main.py.")
-                try:
-                    async with self.event_lock:
-                        actual = await self.events.set_category(category)
-                    return ["Категория стрима изменена: " + actual]
-                except UserError as exc:
-                    raise type(exc)("Категория не изменена: " + str(exc),hint=exc.hint) from None
             prediction = self.store.get_prediction(name)
             poll = self.store.get_poll(name)
             if prediction is not None or poll is not None:

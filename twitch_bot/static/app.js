@@ -24,9 +24,10 @@ const descriptions = {
   "эндпред":"Отменить прогноз и вернуть баллы", "предадд":"Создать шаблон прогноза",
   "преддел":"Удалить шаблон прогноза", "t":"Изменить название стрима",
   "g":"Изменить категорию", "mc":"Категория Minecraft", "rb":"Категория ROBLOX",
-  "cs":"Категория Counter-Strike", "j":"Категория Just Chatting", "gamen":"Создать команду категории"
+  "cs":"Категория Counter-Strike", "j":"Категория Just Chatting", "gamen":"Создать команду категории",
+  "titlen":"Сохранить название стрима · !titlen !вечер Вечерний стрим"
 };
-const kinds = {builtin:"Встроенная", text:"Сообщение", prediction:"Прогноз", poll:"Опрос", category:"Категория"};
+const kinds = {builtin:"Встроенная", text:"Сообщение", prediction:"Прогноз", poll:"Опрос", category:"Категория", title:"Название стрима"};
 function toast(message) { $("#toast").textContent=message; $("#toast").hidden=false; clearTimeout(toast.timer); toast.timer=setTimeout(()=>$("#toast").hidden=true,4500); }
 async function api(path, method="GET", data) {
   const response = await fetch("/api"+path,{method,headers:{"Content-Type":"application/json"}, ...(data === undefined ? {} : {body:JSON.stringify(data)})});
@@ -164,11 +165,11 @@ $("#open-create").onclick=()=>{$("#create-form").reset();setEditorOptions("creat
 $("#close-dialog").onclick=$("#cancel-create").onclick=()=>$("#create-dialog").close();
 $("#create-kind").onchange=()=>{
  const kind=$("#create-kind").value;
- $("#create-value").maxLength=kind==="text"?450:kind==="category"?100:2000;
- $("#value-label").textContent={text:"Текст ответа",prediction:"Название | Вариант 1 | Вариант 2 | Время",poll:"Название | Вариант 1 | Вариант 2 | Время",category:"Название игры или категории"}[kind];
- $("#create-value").placeholder={text:"Рады видеть тебя на стриме!",prediction:"Победим? | Да | Нет | 5м",poll:"Во что играем? | Minecraft | ROBLOX | 2м",category:"Minecraft"}[kind];
+ $("#create-value").maxLength=kind==="text"?450:kind==="title"?140:kind==="category"?100:2000;
+ $("#value-label").textContent={text:"Текст ответа",prediction:"Название | Вариант 1 | Вариант 2 | Время",poll:"Название | Вариант 1 | Вариант 2 | Время",category:"Название игры или категории",title:"Название стрима"}[kind];
+ $("#create-value").placeholder={text:"Рады видеть тебя на стриме!",prediction:"Победим? | Да | Нет | 5м",poll:"Во что играем? | Minecraft | ROBLOX | 2м",category:"Minecraft",title:"Вечерний стрим — играем и общаемся"}[kind];
  syncEditorKind("create",kind);
- $("#create-hint").textContent=["prediction","poll"].includes(kind)?"Отделяй название, варианты и время символом |. Доступные варианты ограничены Twitch API.":kind==="category"?"Название категории Twitch, от 1 до 100 символов.":"До 450 символов. Переменные $(…) подставляются при вызове. Выбери, кто сможет выполнять команду.";
+ $("#create-hint").textContent=["prediction","poll"].includes(kind)?"Отделяй название, варианты и время символом |. Доступные варианты ограничены Twitch API.":kind==="title"?"До 140 символов в одну строку. Название изменится при вызове команды.":kind==="category"?"Название категории Twitch, от 1 до 100 символов.":"До 450 символов. Переменные $(…) подставляются при вызове. Выбери, кто сможет выполнять команду.";
 };
 $("#create-form").onsubmit=async event=>{
  event.preventDefault();busy=true;event.submitter.disabled=true;
@@ -203,11 +204,11 @@ function openEdit(command) {
   selectEditorTab("edit","basic");
   const builtin=command.kind==="builtin";
   $("#edit-title").textContent="Редактировать !"+command.name;
-  $("#edit-label").textContent=builtin?"Ответ после успешного выполнения":["prediction","poll"].includes(command.kind)?"Название | Варианты | Время":command.kind==="category"?"Категория":"Текст ответа";
+  $("#edit-label").textContent=builtin?"Ответ после успешного выполнения":["prediction","poll"].includes(command.kind)?"Название | Варианты | Время":command.kind==="title"?"Название стрима":command.kind==="category"?"Категория":"Текст ответа";
   $("#edit-value").value=builtin?(command.response ?? "{result}"):command.value;
-  $("#edit-value").maxLength=["prediction","poll"].includes(command.kind)?2000:command.kind==="category"?100:450;
+  $("#edit-value").maxLength=["prediction","poll"].includes(command.kind)?2000:command.kind==="title"?140:command.kind==="category"?100:450;
   $("#edit-value").required=!builtin;
-  $("#edit-hint").textContent=builtin?"До 450 символов в одной строке. {result} подставляет исходный ответ с названием, вариантами или результатом. Ошибки Twitch остаются без изменений.":["prediction","poll"].includes(command.kind)?"Разделяй название, варианты и время символом |.":"Изменения применятся сразу и сохранятся после перезапуска.";
+  $("#edit-hint").textContent=builtin?"До 450 символов в одной строке. {result} подставляет исходный ответ с названием, вариантами или результатом. Ошибки Twitch остаются без изменений.":["prediction","poll"].includes(command.kind)?"Разделяй название, варианты и время символом |.":command.kind==="title"?"До 140 символов в одну строку. Название изменится при вызове команды.":"Изменения применятся сразу и сохранятся после перезапуска.";
   $("#reset-response").hidden=$("#insert-result").hidden=!builtin;
   if(command.name==="закреп"){
     $("#edit-label").textContent="Текст закрепляемого сообщения";
@@ -393,6 +394,7 @@ function getEditorOptions(prefix){
 }
 function syncEditorKind(prefix,kind){
  const text=kind==="text",type=$("#"+prefix+"-response-type"),level=$("#"+prefix+"-user-level");
+ type.closest("label").hidden=kind==="title";
  type.disabled=!text;if(!text)type.value="say";
  [...level.options].forEach(option=>option.disabled=!text&&["everyone","subscriber","vip"].includes(option.value));
  if(!text&&["everyone","subscriber","vip"].includes(level.value))level.value="moderator";
@@ -408,7 +410,7 @@ function syncResponseType(prefix){
  if($("#"+prefix+"-dialog").dataset.commandKind==="text")$(prefix==="create"?"#value-label":"#edit-label").textContent={say:"Текст ответа",action:"Текст действия /me",command:"Вызов !команды",pin:"Текст закрепляемого сообщения",moderation:"Действие Twitch"}[type];
  [...level.options].forEach(option=>{if(["everyone","subscriber","vip"].includes(option.value))option.disabled=["moderation","pin"].includes(type)||$("#"+prefix+"-response-type").disabled;});
  if(["moderation","pin"].includes(type)&&["everyone","subscriber","vip"].includes(level.value))level.value="moderator";
- $("#"+prefix+"-type-hint").textContent={say:"Бот отправит текст с подстановками.",action:"Бот отправит сообщение действием /me.",command:"Укажи !команду и аргументы. Вложенный вызов проверяет права автора; до 5 уровней.",pin:"Бот отправит и закрепит текст после подстановок. Только для стримера и модераторов. До 450 символов.",moderation:"Укажи /timeout, /ban, /unban, /warn или режим чата. Действие выполняет аккаунт бота через Twitch API и записывает в журнал."}[type];
+ $("#"+prefix+"-type-hint").textContent=$("#"+prefix+"-dialog").dataset.commandKind==="title"?"Текст передаётся в Twitch без подстановки переменных.":{say:"Бот отправит текст с подстановками.",action:"Бот отправит сообщение действием /me.",command:"Укажи !команду и аргументы. Вложенный вызов проверяет права автора; до 5 уровней.",pin:"Бот отправит и закрепит текст после подстановок. Только для стримера и модераторов. До 450 символов.",moderation:"Укажи /timeout, /ban, /unban, /warn или режим чата. Действие выполняет аккаунт бота через Twitch API и записывает в журнал."}[type];
  $("#"+prefix+"-success-label").hidden=!["command","moderation"].includes(type);
  updateGameHint(prefix);
  const triggers=$("#"+prefix+"-message-triggers");triggers.hidden=!["say","action"].includes(type)||$("#"+prefix+"-response-type").disabled;
@@ -540,6 +542,7 @@ function renderDeck(){
     };
     run.onclick=execute;
     args.onkeydown=event=>{if(event.key==="Enter"){event.preventDefault();execute();}};
+    if(command.kind==="title"){args.disabled=true;args.placeholder="Вызов без аргументов";}
     card.append(run,args);
     if(state.deck_prediction?.command===command.name)card.append(predictionControls(state.deck_prediction,command.name));
     card.append(output);$("#command-deck").append(card);

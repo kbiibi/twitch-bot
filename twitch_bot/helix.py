@@ -4,6 +4,7 @@ import aiohttp
 from . import automod, automod_gql
 from .errors import UserError, InputError
 from .events import duration_seconds
+from .custom_commands import stream_title
 from .igdb import IGDB
 
 AUTOMOD_SCOPE = "moderator:manage:automod_settings"
@@ -279,9 +280,7 @@ class Helix:
         return rows[0]["title"]
 
     async def set_title(self, title):
-        title = title.strip()
-        if not 1 <= len(title) <= 140 or any(char in title for char in "\r\n\x00"):
-            raise InputError("Название должно содержать 1–140 символов без переносов строк")
+        title = stream_title(title)
         channel, token = await self.owner_access("channel:manage:broadcast")
         await self.request("PATCH", "/channels", params={"broadcaster_id":channel},
                            body={"title":title}, token=token)

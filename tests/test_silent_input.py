@@ -17,6 +17,7 @@ from twitch_bot.service import CommandService
     '!пулл', '!пред Т | Да | Да', '!предадд !bad Т | Да | Нет | 31м',
     '!предвин 0', '!предз extra', '!эндпред extra', '!эндпулл extra',
     '!ам wrong', '!ам блок', '!ам блок x', '!выкл extra', '!казвыкл extra',
+    '!titlen !name', '!titlen !x bad\x00title', '!titlen !x '+'a'*141, '!titlen удалить !category',
     '!gamen !name', '!mc extra', '!t bad\x00title', '!t '+'a'*141,
     '!число 10 1', '!text extra', '!category extra', '!prediction extra', '!помощь extra',
 ])

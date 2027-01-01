@@ -463,3 +463,29 @@ async def test_pin_preset_persists_without_allowing_viewers(extras_page):
     assert await page.locator('#edit-response-type').input_value() == 'pin'
     assert '$(1:)' in await page.locator('#edit-value').input_value()
     assert await page.locator('#edit-user-level option[value="vip"]').evaluate("option => option.disabled")
+
+
+async def test_title_editor_and_launcher(extras_page):
+    page = extras_page
+    page.set_default_timeout(5000)
+    await page.locator('a[data-page="commands"]').click()
+    await page.locator('#open-create').click()
+    await page.locator('#create-kind').select_option('title')
+    assert await page.locator('#create-value').get_attribute('maxlength') == '140'
+    assert await page.locator('#create-user-level option[value="everyone"]').evaluate("option => option.disabled")
+    assert await page.locator('#create-response-type').is_hidden()
+    await page.locator('#create-name').fill('!вечер')
+    await page.locator('#create-value').fill('Вечерний стрим')
+    await page.locator('#create-form button.primary').click()
+    await page.locator('#create-dialog').wait_for(state='hidden')
+    await page.get_by_role('button', name='Изменить текст !вечер', exact=True).click()
+    assert await page.locator('#edit-value').input_value() == 'Вечерний стрим'
+    assert await page.locator('#edit-value').get_attribute('maxlength') == '140'
+    await page.locator('#edit-value').fill('Вечер | Играем вместе')
+    await page.locator('#edit-form button.primary').click()
+    await page.locator('#edit-dialog').wait_for(state='hidden')
+    await page.reload()
+    await page.locator('a[data-page="launcher"]').click()
+    tile = page.locator('.command-tile[data-command="вечер"]')
+    assert await tile.locator('.tile-description').text_content() == 'Вечер | Играем вместе'
+    assert await tile.locator('.deck-arguments').is_disabled()

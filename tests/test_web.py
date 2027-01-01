@@ -53,6 +53,7 @@ async def test_real_command_switch_and_pause_survive_restart(panel):
     ("prediction","!win","Победим? | Да | Нет | 5м"),
     ("poll","!vote","Во что играем? | Minecraft | ROBLOX | 2м"),
     ("category","!val","VALORANT"),
+    ("title","!evening","Вечерний стрим"),
 ])
 async def test_create_list_toggle_delete(panel, kind, name, value):
     client, service, _ = panel
@@ -408,3 +409,18 @@ async def test_poll_template_http_edit_execute_and_delete(panel):
     assert (await client.delete('/api/commands/vote',json={})).status==200
     assert service.store.get_poll('vote') is None
     service.events.end_poll.assert_not_awaited()
+
+
+async def test_title_editor_rejects_public_access_and_preserves_value(panel):
+    client, service, _ = panel
+    await login(client)
+    data = {"kind": "title", "name": "!live", "value": "Вечерний эфир"}
+    public = {"user_level": "everyone"}
+    assert (await client.post("/api/commands", json={**data, "options": public})).status == 400
+    assert service.store.get_title("live") is None
+    assert (await client.post("/api/commands", json=data)).status == 200
+    for changes in [{"value": "Другая запись", "options": public}, {"value": "а" * 141},
+                    {"value": "Две\nстроки"}, {"value": " "}]:
+        assert (await client.put("/api/commands/live", json=changes)).status == 400
+    assert service.store.get_title("live") == data["value"]
+    assert service.store.options("live")["user_level"] == "moderator"

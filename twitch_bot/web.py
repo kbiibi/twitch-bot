@@ -227,7 +227,7 @@ def create_app(service, channel, password, *, connected=lambda: False, public_ur
         data = await payload(request)
         kind, name, value = (data.get(key, "") for key in ("kind", "name", "value"))
         from .custom_commands import command_name
-        verbs = {"text": "командадд", "prediction": "предадд", "poll": "пулладд", "category": "gamen"}
+        verbs = {"text": "командадд", "prediction": "предадд", "poll": "пулладд", "category": "gamen", "title": "titlen"}
         if not isinstance(kind, str) or kind not in verbs or not isinstance(name, str) or not isinstance(value, str):
             raise web.HTTPBadRequest()
         checked_name = command_name(name)

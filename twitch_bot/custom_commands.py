@@ -8,7 +8,14 @@ from .errors import UserError, InputError
 
 DEFAULT_PIN_TEXT = "Телеграм - t.me/nikitaskalk / Донат - donationalerts.com/r/nikitasa_"
 
-RESERVED = {*FILTERS, "закреп", "преддел", "пулладд", "пуллдел", "ам", "командел", "казвкл", "казвыкл", "вкл", "выкл", "командадд", "командаизм", "команданастр", "помощь", "банс", "пулл", "эндпулл", "пред", "предвин", "предз", "эндпред", "предадд", "t", "g", "mc", "rb", "cs", "j", "gamen"}
+RESERVED = {*FILTERS, "закреп", "преддел", "пулладд", "пуллдел", "ам", "командел", "казвкл", "казвыкл", "вкл", "выкл", "командадд", "командаизм", "команданастр", "помощь", "банс", "пулл", "эндпулл", "пред", "предвин", "предз", "эндпред", "предадд", "t", "g", "mc", "rb", "cs", "j", "gamen", "titlen"}
+
+
+def stream_title(value):
+    title = value.strip()
+    if not 1 <= len(title) <= 140 or any(char in title for char in "\r\n\x00"):
+        raise InputError("Название должно содержать 1–140 символов без переносов строк")
+    return title
 
 
 def command_name(value):
@@ -38,6 +45,8 @@ class CommandStore:
                 name TEXT PRIMARY KEY, payload TEXT NOT NULL, created_by TEXT NOT NULL)""")
             self.connection.execute("""CREATE TABLE IF NOT EXISTS category_commands(
                 name TEXT PRIMARY KEY, category TEXT NOT NULL, created_by TEXT NOT NULL)""")
+            self.connection.execute("""CREATE TABLE IF NOT EXISTS title_commands(
+                name TEXT PRIMARY KEY, title TEXT NOT NULL, created_by TEXT NOT NULL)""")
             if not existed:
                 self._import_legacy()
             if not had_predictions:
@@ -134,7 +143,10 @@ class CommandStore:
                     (name,json.dumps({"title":title,"outcomes":outcomes},ensure_ascii=False),str(actor)))
 
     def ensure_name_free(self, name):
-        if any(name in row['options']['aliases'] for row in self.list_commands()):
+        rows = self.list_commands()
+        if any(name == row["name"] for row in rows):
+            raise InputError("Такая команда уже существует. Выберите другое имя.")
+        if any(name in row['options']['aliases'] for row in rows):
             raise InputError('Имя занято псевдонимом другой команды')
 
     def add(self, name, text, actor, *, options=None):
@@ -145,8 +157,6 @@ class CommandStore:
         checked=self.validate_options(name,options,kind="text") if options is not None else None
         try:
             with self.connection:
-                if self.get_prediction(name) is not None or self.get_category(name) is not None or self.get_poll(name) is not None:
-                    raise InputError("Такая команда уже существует. Выберите другое имя.")
                 self.connection.execute("INSERT INTO custom_commands(name,text,created_by) VALUES(?,?,?)", (name, text, actor))
                 if checked is not None:self._write_options(name,checked)
                 if game is not None:self._write_game_state(name,game)
@@ -165,8 +175,6 @@ class CommandStore:
         duration_seconds(duration, prediction=True)
         try:
             with self.connection:
-                if self.get(name) is not None or self.get_category(name) is not None or self.get_poll(name) is not None:
-                    raise InputError("Такая команда уже существует. Выберите другое имя.")
                 self.connection.execute("INSERT INTO prediction_commands VALUES(?,?,?)",
                     (name,json.dumps({"title":title,"outcomes":outcomes,"duration":duration},ensure_ascii=False),actor))
                 self._touch_command(name)
@@ -190,8 +198,6 @@ class CommandStore:
         duration_seconds(duration)
         try:
             with self.connection:
-                if self.get(name) is not None or self.get_category(name) is not None or self.get_prediction(name) is not None:
-                    raise InputError("Такая команда уже существует. Выберите другое имя.")
                 self.connection.execute("INSERT INTO poll_commands VALUES(?,?,?)",
                     (name,json.dumps({"title":title,"outcomes":outcomes,"duration":duration},ensure_ascii=False),actor))
                 self._touch_command(name)
@@ -212,8 +218,6 @@ class CommandStore:
         self.ensure_name_free(name)
         try:
             with self.connection:
-                if self.get(name) is not None or self.get_prediction(name) is not None or self.get_poll(name) is not None:
-                    raise InputError("Такая команда уже существует. Выберите другое имя.")
                 self.connection.execute("INSERT INTO category_commands VALUES(?,?,?)",(name,category,actor))
                 self._touch_command(name)
         except sqlite3.IntegrityError:
@@ -228,6 +232,27 @@ class CommandStore:
 
     def get_category(self, name):
         row = self.connection.execute("SELECT category FROM category_commands WHERE name=?",(name,)).fetchone()
+        return row[0] if row else None
+
+    def add_title(self, name, title, actor):
+        title = stream_title(title)
+        self.ensure_name_free(name)
+        try:
+            with self.connection:
+                self.connection.execute("INSERT INTO title_commands VALUES(?,?,?)", (name, title, actor))
+                self._touch_command(name)
+        except sqlite3.IntegrityError:
+            raise InputError("Такая команда уже существует. Выберите другое имя.") from None
+
+    def delete_title(self, name):
+        with self.connection:
+            deleted = self.connection.execute("DELETE FROM title_commands WHERE name=?", (name,)).rowcount
+            if deleted:
+                self.clear_command_settings(name)
+            return bool(deleted)
+
+    def get_title(self, name):
+        row = self.connection.execute("SELECT title FROM title_commands WHERE name=?", (name,)).fetchone()
         return row[0] if row else None
 
     def set_rule(self, phrase, duration, actor):
@@ -290,6 +315,8 @@ class CommandStore:
             rows.append({"name": name, "kind": "poll", "value": value})
         for name, category in self.connection.execute("SELECT name,category FROM category_commands ORDER BY name"):
             rows.append({"name": name, "kind": "category", "value": category})
+        for name, title in self.connection.execute("SELECT name,title FROM title_commands ORDER BY name"):
+            rows.append({"name": name, "kind": "title", "value": title})
         activity = {name:(updated,revision) for name,updated,revision in self.connection.execute("SELECT name,updated_at,revision FROM command_activity")}
         for row in rows:
             row['updated_at'],row['update_order'] = activity.get(row['name'], ('',0))
@@ -338,6 +365,8 @@ class CommandStore:
             if not 1 <= len(value) <= 450 or "\x00" in value:
                 raise InputError("Текст: от 1 до 450 символов")
             table, column, stored = "custom_commands", "text", value
+        elif row["kind"] == "title":
+            table, column, stored = "title_commands", "title", stream_title(value)
         elif row["kind"] == "category":
             if not 1 <= len(value) <= 100 or any(char in value for char in "\r\n\x00"):
                 raise InputError("Категория: от 1 до 100 символов в одной строке")
@@ -365,7 +394,7 @@ class CommandStore:
     def delete_command(self, name):
         with self.connection:
             found = False
-            for table in ("custom_commands", "prediction_commands", "poll_commands", "category_commands"):
+            for table in ("custom_commands", "prediction_commands", "poll_commands", "category_commands", "title_commands"):
                 found = bool(self.connection.execute(f"DELETE FROM {table} WHERE name=?", (name,)).rowcount) or found
             if found:self.clear_command_settings(name)
         return found
@@ -399,8 +428,13 @@ class CommandStore:
         self.connection.execute("INSERT INTO command_options VALUES(?,?) ON CONFLICT(name) DO UPDATE SET payload=excluded.payload",
                                 (name,json.dumps(checked,ensure_ascii=False)))
 
+    def has_command(self, name):
+        return (name in RESERVED or self.get(name) is not None or self.get_category(name) is not None
+                or self.get_title(name) is not None or self.get_prediction(name) is not None
+                or self.get_poll(name) is not None)
+
     def resolve_alias(self, name):
-        if name in RESERVED or self.get(name) is not None or self.get_category(name) is not None or self.get_prediction(name) is not None or self.get_poll(name) is not None:
+        if self.has_command(name):
             return name
         return next((r["name"] for r in self.list_commands() if name in r["options"]["aliases"]), name)
 
